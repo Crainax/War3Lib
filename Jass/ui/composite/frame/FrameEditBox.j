@@ -27,9 +27,15 @@ library FrameEditBox requires FrameTheme, FrameNineSlice, UIButton, UIEditbox, H
         uiEvent changed;
         uiEvent focusChanged;
         method getRoot() -> uiImage { return skin.root; }
+        // 使用自适应坐标相对指定帧定位。
+        method setPoint(integer anchor, integer relative, integer target, real x, real y) -> thistype {
+            skin.root.exRePoint(anchor,relative,target,x,y);
+            return this;
+        }
         method getText() -> string { return DzFrameGetText(input.ui); }
         method refreshText() {
             string value = this.getText();
+            if (focused && !DzFrameIsVisible(skin.root.ui)) { this.setFocus(false); return; }
             hint.show(!focused && StringLength(value) == 0);
             if (lastText != value) {
                 lastText = value;
@@ -42,6 +48,7 @@ library FrameEditBox requires FrameTheme, FrameNineSlice, UIButton, UIEditbox, H
             return this;
         }
         method setFocus(boolean enable) -> thistype {
+            enable = enable && DzFrameIsVisible(skin.root.ui);
             if (enable && active != 0 && active != this) { active.setFocus(false); }
             if (enable) { active = this; }
             else if (active == this) { active = 0; }
@@ -95,15 +102,6 @@ library FrameEditBox requires FrameTheme, FrameNineSlice, UIButton, UIEditbox, H
             });
             return this.setSize(w,h);
         }
-        private method contains(integer frame) -> boolean {
-            integer depth = 0;
-            while (frame != 0 && frame != DzGetGameUI() && depth < 128) {
-                depth += 1;
-                if (frame == skin.root.ui) { return true; }
-                frame = DzFrameGetParent(frame);
-            }
-            return false;
-        }
         #if (CURRENT_BUILD_VERSION == VERSION_UNITTEST)
         static method testEndEditing() { thistype.endEditing(); }
         method testHit() -> boolean { return DzFrameIsVisible(focusHit.ui); }
@@ -114,8 +112,22 @@ library FrameEditBox requires FrameTheme, FrameNineSlice, UIButton, UIEditbox, H
             DzLoadToc("ui\\frame\\editbox.toc");
             DzTriggerRegisterKeyEventByCode(null,27,0,false,function thistype.endEditing);
             DzTriggerRegisterKeyEventByCode(null,13,0,false,function thistype.endEditing);
+            hardware.regUpdateEvent(function() {
+                if (active != 0 && !DzFrameIsVisible(active.getRoot().ui)) { active.setFocus(false); }
+            });
             hardware.regLeftDownEvent(function() {
-                if (active != 0 && !active.contains(DzGetMouseFocus())) { active.setFocus(false); }
+                integer frame;
+                integer depth = 0;
+                if (active == 0) { return; }
+                if (DzFrameIsVisible(active.getRoot().ui)) {
+                    frame = DzGetMouseFocus();
+                    while (frame != 0 && frame != DzGetGameUI() && depth < 128) {
+                        if (frame == active.getRoot().ui) { return; }
+                        frame = DzFrameGetParent(frame);
+                        depth += 1;
+                    }
+                }
+                active.setFocus(false);
             });
         }
         method onDestroy() {

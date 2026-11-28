@@ -48,15 +48,15 @@ library UTAdaptiveFrame requires AdaptiveFrame, FrameInset, FrameButton, FramePr
         controls.setPoint(ANCHOR_RIGHT,DzGetGameUI(),ANCHOR_RIGHT,-0.012,0.03);
         parent = controls.getContentRoot().ui;
         edit = frameEditBox.create(parent,"输入方案名称…",0.224,0.022);
-        edit.getRoot().exRePoint(ANCHOR_TOPLEFT,parent,ANCHOR_TOPLEFT,0.006,-0.010);
+        edit.setPoint(ANCHOR_TOPLEFT,parent,ANCHOR_TOPLEFT,0.006,-0.010);
         horizontal = frameScrollbar.create(parent,false,0.15);
-        horizontal.root.exRePoint(ANCHOR_TOPLEFT,parent,ANCHOR_TOPLEFT,0.006,-0.040);
+        horizontal.setPoint(ANCHOR_TOPLEFT,parent,ANCHOR_TOPLEFT,0.006,-0.040);
         vertical = frameScrollbar.create(parent,true,0.136);
         vertical.root.exRePoint(ANCHOR_TOPRIGHT,parent,ANCHOR_TOPRIGHT,-0.001,-0.008);
         values = uiText.create(parent).setFontSize(4).exRePoint(ANCHOR_TOPLEFT,parent,ANCHOR_TOPLEFT,0.006,-0.056);
         horizontal.changed = uiEvent.updateValues;
         vertical.changed = uiEvent.updateValues;
-        horizontal.root.exRePoint(ANCHOR_LEFT,DzGetGameUI(),ANCHOR_LEFT,0.1,0);
+        horizontal.setPoint(ANCHOR_LEFT,DzGetGameUI(),ANCHOR_LEFT,0.1,0);
         horizontal.setRatio(0.5);
         horizontal.testPress(0.17);
         assert.Real(horizontal.ratio,0.5,"[scroll] thumb press keeps ratio");
@@ -70,6 +70,9 @@ library UTAdaptiveFrame requires AdaptiveFrame, FrameInset, FrameButton, FramePr
         horizontal.testPress(0.22);
         horizontal.testMove(0.20875);
         assert.Real(horizontal.ratio,0.8,"[scroll] jump continues dragging");
+        horizontal.show(false).show(true);
+        horizontal.testMove(0.12);
+        assert.Real(horizontal.ratio,0.8,"[scroll] hide cancels drag");
         horizontal.setThumbRatio(-1);
         assert.Real(horizontal.thumbRatio,0.1,"[scroll] minimum thumb fraction");
         horizontal.setThumbRatio(2);
@@ -77,7 +80,7 @@ library UTAdaptiveFrame requires AdaptiveFrame, FrameInset, FrameButton, FramePr
         horizontal.testMove(0.22);
         assert.Real(horizontal.ratio,0.8,"[scroll] full thumb stays put");
         horizontal.setThumbRatio(0.25);
-        horizontal.root.exRePoint(ANCHOR_TOPLEFT,parent,ANCHOR_TOPLEFT,0.006,-0.040);
+        horizontal.setPoint(ANCHOR_TOPLEFT,parent,ANCHOR_TOPLEFT,0.006,-0.040);
         horizontal.setRange(0,100).setRatio(0.35);
         vertical.setRange(0,100).setRatio(0.65);
         tabs[0] = frameTabButton.create(parent,"一",0.027,0.027,"left");
@@ -264,7 +267,7 @@ library UTAdaptiveFrame requires AdaptiveFrame, FrameInset, FrameButton, FramePr
             .exRePoint(ANCHOR_LEFT,rewardIcon.ui,ANCHOR_RIGHT,0.012,0.009);
         taskName = uiText.create(taskRow.getRoot().ui).setFontSize(6).setText("每日在线1小时")
             .exRePoint(ANCHOR_LEFT,taskStripes.ui,ANCHOR_RIGHT,0.004,0);
-        AdaptiveFrameFont(taskName,0.012);
+        FrameFont(taskName,0.012);
         progress = frameProgress.create(taskRow.getRoot().ui,0.2,0.014);
         progress.root.exRePoint(ANCHOR_LEFT,rewardIcon.ui,ANCHOR_RIGHT,0.012,-0.010);
         longTitle = frameCheckbox.create(parent,"使用长标题",0.11);
@@ -276,7 +279,7 @@ library UTAdaptiveFrame requires AdaptiveFrame, FrameInset, FrameButton, FramePr
         locked.setState(true,false);
         dimensions = uiText.create(parent).setFontSize(4)
             .exRePoint(ANCHOR_BOTTOM,parent,ANCHOR_BOTTOM,0,0.047);
-        AdaptiveFrameFont(dimensions,0.009);
+        FrameFont(dimensions,0.009);
         addControl(0,"提高宽度");
         addControl(1,"减少宽度");
         addControl(2,"提高高度");
@@ -297,10 +300,18 @@ library UTAdaptiveFrame requires AdaptiveFrame, FrameInset, FrameButton, FramePr
         panel.destroy();
         panel = 0;
     }
+    private integer resizeCalls = 0;
+    private function countResize(integer id) { resizeCalls += 1; }
     private function createDemo() {
         integer i;
         buildDemo();
         buildControls();
+        buttons[0].sizeChanged = uiEvent.countResize;
+        buttons[0].setText("提高宽度").setIcon("");
+        assert.Integer(resizeCalls,0,"[button] text and icon preserve size");
+        buttons[0].setWidth(buttons[0].getWidth());
+        assert.Integer(resizeCalls,1,"[button] size callback remains connected");
+        buttons[0].sizeChanged = 0;
         assert.Integer(buttons[0].testButtonTiles(),3,"[AdaptiveFrame] horizontal button uses three slices");
         resizePanel(0.54,0.32);
         for (0 <= i <= 3) {
@@ -423,6 +434,8 @@ library UTAdaptiveFrame requires AdaptiveFrame, FrameInset, FrameButton, FramePr
             buildDemo();
             checkDrag();
             buildControls();
+            edit.setFocus(true);
+            controls.show(false);
             activeSizes = resizer.size;
             activePoints = rePointer.size;
             longTitle.setState(true,true);
@@ -432,6 +445,8 @@ library UTAdaptiveFrame requires AdaptiveFrame, FrameInset, FrameButton, FramePr
             if (ModuloInteger(tick,2) == 1) { resizePanel(0.54,0.32); }
             else { resizePanel(0.34,0.19); }
         } else {
+            assert.Boolean(!edit.focused,"[edit] hiding parent releases active focus");
+            controls.show(true);
             assert.Real(DzFrameGetWidth(panel.testTitleViewport()),(0.34 - 0.068) * GetResizeRate(),"[AdaptiveFrame] header reserves close hit area");
             assert.Integer(resizer.size,activeSizes,"[AdaptiveFrame] resize registrations stable");
             assert.Integer(rePointer.size,activePoints,"[AdaptiveFrame] anchor registrations stable");

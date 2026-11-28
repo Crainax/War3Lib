@@ -6,6 +6,7 @@ library FrameCoordinates requires UIExtendResize, UIHashTable {
     public struct frameCoordinates [] {
         private static integer screenLayout = 0;
         // exRePoint 保存真实相对框架。原生读取返回布局对象，不能用作 frame 句柄。
+        // 原生锚点仅支持相对 GameUI 或直接父帧；相对兄弟帧请使用 exRePoint。
         static method centerCoordinate(integer frame, boolean horizontal) -> real {
             integer wanted = ANCHOR_CENTER;
             integer anchor;

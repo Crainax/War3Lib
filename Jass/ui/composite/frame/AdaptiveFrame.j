@@ -187,7 +187,7 @@ library AdaptiveFrame requires FrameCoordinates, FrameTheme, FrameNineSlice, UIB
         }
         static method create(integer parent, string caption, real w, real h) -> thistype {
             thistype this = allocate();
-            skin = frameNineSlice.create(parent,"ui\\frame\\shell",0.012,true,w,h);
+            skin = frameNineSlice.create(parent,FramePrefix("shell"),0.012,true,w,h);
 
             dragIndex = 0;
             customBounds = false;

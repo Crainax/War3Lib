@@ -20,8 +20,6 @@ library FrameTheme requires UIText {
     public function FrameFont(uiText label, real size) {
         DzFrameSetFont(label.ui,"fonts\\YaHeiBold.ttf",size,0);
     }
-    // 保留旧字体入口，便于现有页面迁移。
-    public function AdaptiveFrameFont(uiText label, real size) { FrameFont(label,size); }
 }
 //! endzinc
 #endif

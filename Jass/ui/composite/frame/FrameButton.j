@@ -88,19 +88,8 @@ library FrameButton requires FrameTheme, UIImage, UIButton, UIExtendResize, UIEx
             return this;
         }
         method show(boolean visible) -> thistype { skin.root.show(visible); return this; }
-        method setText(string text) -> thistype {
-            caption = text;
-            label.setText(text);
-            return this.setWidth(skin.width);
-        }
-        method setWidth(real w) -> thistype {
-            return this.setSize(w,skin.height);
-        }
-        method setSize(real w, real h) -> thistype {
-            real iconSize;
-            skin.setSize(w,h);
-            stripes.show(skin.prefix == "btn-" && skin.width >= 0.105);
-            iconSize = RMinBJ(skin.width,skin.height) - 0.010;
+        private method layoutIcon() {
+            real iconSize = RMinBJ(skin.width,skin.height) - 0.010;
             icon.exReSize(iconSize,iconSize);
             if (hasIcon && caption != "") {
                 icon.exRePoint(ANCHOR_LEFT,skin.root.ui,ANCHOR_LEFT,0.005,0);
@@ -109,6 +98,20 @@ library FrameButton requires FrameTheme, UIImage, UIButton, UIExtendResize, UIEx
                 icon.exRePoint(ANCHOR_CENTER,skin.root.ui,ANCHOR_CENTER,0,0);
                 label.exRePoint(ANCHOR_CENTER,skin.root.ui,ANCHOR_CENTER,0,0);
             }
+        }
+        method setText(string text) -> thistype {
+            caption = text;
+            label.setText(text);
+            this.layoutIcon();
+            return this;
+        }
+        method setWidth(real w) -> thistype {
+            return this.setSize(w,skin.height);
+        }
+        method setSize(real w, real h) -> thistype {
+            skin.setSize(w,h);
+            stripes.show(skin.prefix == "btn-" && skin.width >= 0.105);
+            this.layoutIcon();
             if (sizeChanged != 0) { sizeChanged.evaluate(this); }
             return this;
         }
@@ -116,7 +119,8 @@ library FrameButton requires FrameTheme, UIImage, UIButton, UIExtendResize, UIEx
             hasIcon = path != "" && path != null;
             if (hasIcon) { icon.setTexture(path); }
             icon.show(hasIcon);
-            return this.setWidth(skin.width);
+            this.layoutIcon();
+            return this;
         }
         private method paint(string style) {
             if (appearance != style) {

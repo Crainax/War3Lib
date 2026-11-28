@@ -10,7 +10,7 @@
 //# dependency:resource/ui/frame/inset6.blp
 //# dependency:resource/ui/frame/inset7.blp
 //# dependency:resource/ui/frame/inset8.blp
-library FrameInset requires FrameNineSlice, UIImage, UIExtendResize {
+library FrameInset requires FrameTheme, FrameNineSlice, UIImage, UIExtendResize {
     // 透明中心内框；调用者先销毁业务子组件，再销毁容器。
     public struct frameInset {
         private frameNineSlice skin;
@@ -34,7 +34,7 @@ library FrameInset requires FrameNineSlice, UIImage, UIExtendResize {
         }
         static method create(integer parent, real w, real h) -> thistype {
             thistype this = allocate();
-            skin = frameNineSlice.create(parent,"ui\\frame\\inset",0.011,false,w,h);
+            skin = frameNineSlice.create(parent,FramePrefix("inset"),0.011,false,w,h);
             content = uiImage.create(skin.root.ui).setTexture(UI_STRING_PATH_BLANK)
                 .exRePoint(ANCHOR_TOPLEFT,skin.root.ui,ANCHOR_TOPLEFT,0.011,-0.011);
             return this.setSize(w,h);

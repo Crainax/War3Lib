@@ -19,15 +19,18 @@
 //# dependency:resource/ui/frame/arrow-top.blp
 //# dependency:resource/ui/frame/arrow-bottom.blp
 library FrameTabButton requires FrameButton, FrameStateOutline {
-    private function repaintTab(integer id) { frameTabButton.repaint(id); }
-    private function resizeTab(integer id) { frameTabButton.resize(id); }
+    private frameTabButton owner[];
+    private function repaintTab(integer id) { owner[id].refresh(); }
+    private function resizeTab(integer id) {
+        frameTabButton tab = owner[id];
+        tab.outline.setSize(tab.baseButton.getWidth(),tab.baseButton.getHeight());
+    }
     public struct frameTabButton {
         frameButton baseButton;
         frameStateOutline outline;
         uiImage arrow;
         boolean selected;
         string indicatorSide;
-        private static thistype owner[];
         method getRoot() -> uiImage { return baseButton.getRoot(); }
         method setPoint(integer anchor, integer relative, integer target, real x, real y) -> thistype { baseButton.setPoint(anchor,relative,target,x,y); return this; }
         method show(boolean visible) -> thistype { baseButton.show(visible); return this; }
@@ -42,11 +45,6 @@ library FrameTabButton requires FrameButton, FrameStateOutline {
             if (active) { outline.setState("selected"); }
             else if (state == "hover") { outline.setState("hover"); }
             else { outline.setState("idle"); }
-        }
-        static method repaint(integer id) { thistype tab = owner[id]; tab.refresh(); }
-        static method resize(integer id) {
-            thistype tab = owner[id];
-            tab.outline.setSize(tab.baseButton.getWidth(),tab.baseButton.getHeight());
         }
         method setSelected(boolean active) -> thistype { selected = active; this.refresh(); return this; }
         method setIndicatorSide(string side) -> thistype {

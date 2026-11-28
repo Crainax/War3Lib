@@ -5,6 +5,7 @@
 //# dependency:resource/ui/frame/rail.blp
 //# dependency:resource/ui/frame/thumb.blp
 library FrameScrollbar requires FrameCoordinates, FrameTheme, UIImage, UIButton, UIHashTable, Hardware, UIExtendEvent, UIExtendResize {
+    private constant real HIT_WIDTH = RMaxBJ(0.015,FRAME_RAIL_WIDTH+0.008);
     public struct frameScrollbar {
         uiImage root;
         private uiImage rail;
@@ -22,6 +23,19 @@ library FrameScrollbar requires FrameCoordinates, FrameTheme, UIImage, UIButton,
         private static thistype dragging = 0;
         private static real startMouse;
         private static real startRatio;
+        // 返回包含轨道、滑块与命中区的根帧。
+        method getRoot() -> uiImage { return root; }
+        // 使用自适应坐标相对指定帧定位。
+        method setPoint(integer anchor, integer relative, integer target, real x, real y) -> thistype {
+            root.exRePoint(anchor,relative,target,x,y);
+            return this;
+        }
+        // 隐藏时结束当前拖动，重新显示后需再次按下。
+        method show(boolean visible) -> thistype {
+            if (!visible && dragging == this) { dragging = 0; }
+            root.show(visible);
+            return this;
+        }
         private method axis() -> real {
             if (vertical) { return -hardware.getMouseY(); }
             return hardware.getMouseX() / GetResizeRate();
@@ -43,16 +57,15 @@ library FrameScrollbar requires FrameCoordinates, FrameTheme, UIImage, UIButton,
             return this.setValue(value);
         }
         method setLength(real amount) -> thistype {
-            real hitWidth = RMaxBJ(0.015,FRAME_RAIL_WIDTH+0.008);
             length = RMaxBJ(0.008,amount);
             travel = length*(1-thumbRatio);
             if (dragging == this) { dragging = 0; }
             if (vertical) {
-                root.exReSize(hitWidth,length);
+                root.exReSize(HIT_WIDTH,length);
                 rail.exReSize(FRAME_RAIL_WIDTH,length);
                 thumb.exReSize(FRAME_RAIL_WIDTH,length*thumbRatio);
             } else {
-                root.exReSize(length,hitWidth);
+                root.exReSize(length,HIT_WIDTH);
                 rail.exReSize(length,FRAME_RAIL_WIDTH);
                 thumb.exReSize(length*thumbRatio,FRAME_RAIL_WIDTH);
             }
@@ -62,14 +75,12 @@ library FrameScrollbar requires FrameCoordinates, FrameTheme, UIImage, UIButton,
             thumbRatio = RLimit(fraction,0.1,1.0);
             return this.setLength(length);
         }
-        private method railStart() -> real {
-            if (vertical) { return -frameCoordinates.centerCoordinate(root.ui,false) - length*0.5; }
-            return frameCoordinates.centerCoordinate(root.ui,true)/GetResizeRate() - length*0.5;
-        }
         private method press(real mouse) {
-            real pos = mouse - this.railStart();
+            real pos;
             real first = travel * ratio;
             if (travel <= 0) { dragging = 0; return; }
+            if (vertical) { pos = mouse + frameCoordinates.centerCoordinate(root.ui,false) + length*0.5; }
+            else { pos = mouse - frameCoordinates.centerCoordinate(root.ui,true)/GetResizeRate() + length*0.5; }
             dragging = this;
             startMouse = mouse;
             startRatio = ratio;
@@ -81,10 +92,9 @@ library FrameScrollbar requires FrameCoordinates, FrameTheme, UIImage, UIButton,
         private method move(real mouse) {
             if (dragging == this && travel > 0) { this.setRatio(startRatio+(mouse-startMouse)/travel); }
         }
-        private static method releaseDrag() { dragging = 0; }
         #if (CURRENT_BUILD_VERSION == VERSION_UNITTEST)
         method testPress(real mouse) { this.press(mouse); }
-        static method testRelease() { thistype.releaseDrag(); }
+        static method testRelease() { dragging = 0; }
         method testMove(real mouse) { this.move(mouse); }
         #endif
         static method create(integer parent, boolean upright, real amount) -> thistype {
@@ -112,7 +122,7 @@ library FrameScrollbar requires FrameCoordinates, FrameTheme, UIImage, UIButton,
                 if (dragging != 0 && !DzFrameIsVisible(dragging.root.ui)) { dragging = 0; }
                 if (dragging != 0) { dragging.move(dragging.axis()); }
             });
-            hardware.regLeftUpEvent(function thistype.releaseDrag);
+            hardware.regLeftUpEvent(function() { dragging = 0; });
         }
         method onDestroy() {
             if (dragging == this) { dragging = 0; }
