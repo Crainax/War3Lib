@@ -7,7 +7,7 @@
 //# dependency:resource/ui/frame/task-stripes.blp
 //# dependency:resource/ui/frame/title-daily.blp
 //# dependency:resource/ui/frame/title-daily-long.blp
-library UTAdaptiveFrame requires AdaptiveFrame, FrameInset, FrameButton, FrameProgress, FrameCheckbox {
+library UTAdaptiveFrame requires AdaptiveFrame, FrameInset, FrameButton, FrameProgress, FrameCheckbox, FrameTabButton, FrameEditBox, FrameScrollbar {
     private adaptiveFrame panel;
     private frameInset taskRow;
     private frameProgress progress;
@@ -19,6 +19,121 @@ library UTAdaptiveFrame requires AdaptiveFrame, FrameInset, FrameButton, FramePr
     private uiText taskName;
     private uiText dimensions;
 
+    private adaptiveFrame controls;
+    private frameTabButton tabs[4];
+    private frameEditBox edit;
+    private frameScrollbar horizontal;
+    private frameScrollbar vertical;
+    private frameStateOutline border;
+    private uiImage sample;
+    private uiText page;
+    private uiText values;
+    private uiImage directions[4];
+
+    private function changePage(integer id) {
+        integer i;
+        for (0 <= i <= 3) {
+            tabs[i].setSelected(tabs[i].baseButton == id);
+            if (tabs[i].selected) { page.setText("当前方案 " + I2S(i+1)); }
+        }
+    }
+    private function updateValues(integer source) {
+        values.setText("横 " + I2S(R2I(horizontal.value)) + "   纵 " + I2S(R2I(vertical.value)));
+    }
+    private function buildControls() {
+        integer parent;
+        integer i;
+        frameButton key;
+        controls = adaptiveFrame.create(DzGetGameUI(),"方案设置",0.30,0.240);
+        controls.setPoint(ANCHOR_RIGHT,DzGetGameUI(),ANCHOR_RIGHT,-0.012,0.03);
+        parent = controls.getContentRoot().ui;
+        edit = frameEditBox.create(parent,"输入方案名称…",0.224,0.022);
+        edit.getRoot().exRePoint(ANCHOR_TOPLEFT,parent,ANCHOR_TOPLEFT,0.006,-0.010);
+        horizontal = frameScrollbar.create(parent,false,0.15);
+        horizontal.root.exRePoint(ANCHOR_TOPLEFT,parent,ANCHOR_TOPLEFT,0.006,-0.040);
+        vertical = frameScrollbar.create(parent,true,0.136);
+        vertical.root.exRePoint(ANCHOR_TOPRIGHT,parent,ANCHOR_TOPRIGHT,-0.001,-0.008);
+        values = uiText.create(parent).setFontSize(4).exRePoint(ANCHOR_TOPLEFT,parent,ANCHOR_TOPLEFT,0.006,-0.056);
+        horizontal.changed = uiEvent.updateValues;
+        vertical.changed = uiEvent.updateValues;
+        horizontal.root.exRePoint(ANCHOR_LEFT,DzGetGameUI(),ANCHOR_LEFT,0.1,0);
+        horizontal.setRatio(0.5);
+        horizontal.testPress(0.17);
+        assert.Real(horizontal.ratio,0.5,"[scroll] thumb press keeps ratio");
+        horizontal.testMove(0.18125);
+        assert.Real(horizontal.ratio,0.6,"[scroll] thumb drag retains grab offset");
+        horizontal.testPress(0.22);
+        assert.Real(horizontal.ratio,0.9,"[scroll] rail jump centers thumb");
+        frameScrollbar.testRelease();
+        horizontal.testMove(0.12);
+        assert.Real(horizontal.ratio,0.9,"[scroll] rail click release stops tracking");
+        horizontal.testPress(0.22);
+        horizontal.testMove(0.20875);
+        assert.Real(horizontal.ratio,0.8,"[scroll] jump continues dragging");
+        horizontal.setThumbRatio(-1);
+        assert.Real(horizontal.thumbRatio,0.1,"[scroll] minimum thumb fraction");
+        horizontal.setThumbRatio(2);
+        horizontal.testPress(0.12);
+        horizontal.testMove(0.22);
+        assert.Real(horizontal.ratio,0.8,"[scroll] full thumb stays put");
+        horizontal.setThumbRatio(0.25);
+        horizontal.root.exRePoint(ANCHOR_TOPLEFT,parent,ANCHOR_TOPLEFT,0.006,-0.040);
+        horizontal.setRange(0,100).setRatio(0.35);
+        vertical.setRange(0,100).setRatio(0.65);
+        tabs[0] = frameTabButton.create(parent,"一",0.027,0.027,"left");
+        tabs[1] = frameTabButton.create(parent,"方案二",0.063,0.027,"top");
+        tabs[2] = frameTabButton.create(parent,"三",0.027,0.027,"bottom");
+        tabs[3] = frameTabButton.create(parent,"方案四",0.073,0.027,"right");
+        for (0 <= i <= 3) {
+            key = tabs[i].baseButton;
+            key.clicked = uiEvent.changePage;
+            directions[i] = uiImage.create(parent).setTexture(FrameTexture("arrow-" + tabs[i].indicatorSide)).exReSize(FRAME_ARROW_SIZE,FRAME_ARROW_SIZE)
+                .exRePoint(ANCHOR_TOPLEFT,parent,ANCHOR_TOPLEFT,0.174 + i*0.022,-0.139);
+            if (i == 0) { tabs[i].baseButton.setPoint(ANCHOR_TOPLEFT,parent,ANCHOR_TOPLEFT,0.019,-0.086); }
+            else { tabs[i].baseButton.setPoint(ANCHOR_LEFT,tabs[i-1].baseButton.getRoot().ui,ANCHOR_RIGHT,0.010,0); }
+        }
+        sample = uiImage.create(parent).setTexture(UI_STRING_PATH_BLANK).exReSize(0.158,0.027)
+            .exRePoint(ANCHOR_TOPLEFT,parent,ANCHOR_TOPLEFT,0.008,-0.137);
+        border = frameStateOutline.create(sample.ui,0.179,0.027);
+        assert.Boolean(!DzFrameIsVisible(border.getRoot().ui),"[controls] standalone outline starts hidden");
+        border.setState("hover");
+        page = uiText.create(sample.ui).setFontSize(5).exRePoint(ANCHOR_CENTER,sample.ui,ANCHOR_CENTER,0,0);
+        assert.Boolean(tabs[0].baseButton != 0 && tabs[0].baseButton != tabs[1].baseButton,"[controls] distinct live button instances");
+        for (0 <= i <= 3) {
+            tabs[i].baseButton.testPointerEvent(FRAME_MOUSE_DOWN);
+            tabs[i].baseButton.testPointerEvent(FRAME_MOUSE_UP);
+            assert.Boolean(tabs[i].selected && DzFrameIsVisible(tabs[i].arrow.ui),"[controls] click selects direction " + I2S(i));
+        }
+        changePage(tabs[0].baseButton);
+        tabs[1].baseButton.testPointerEvent(FRAME_MOUSE_ENTER);
+        assert.Boolean(tabs[0].selected && DzFrameIsVisible(tabs[0].arrow.ui),"[controls] selected survives neighbor hover");
+        tabs[1].baseButton.testPointerEvent(FRAME_MOUSE_LEAVE);
+        assert.Real(horizontal.value,35,"[controls] horizontal range");
+        assert.Real(vertical.value,65,"[controls] vertical range");
+        edit.setFocus(true);
+        assert.Boolean(edit.focused && !edit.testHint() && edit.testLine(),"[controls] empty focused input hides hint and shows line");
+        edit.show(false).show(true);
+        assert.Boolean(!edit.focused && edit.testHit(),"[controls] hiding restores focus hit");
+        edit.setFocus(true);
+        frameEditBox.testEndEditing();
+        assert.Boolean(!edit.focused && edit.testHit(),"[controls] keyboard blur restores hit");
+        assert.Boolean(edit.testHint() && !edit.testLine(),"[controls] empty blurred input restores hint");
+        edit.setText("test");
+        assert.String(edit.getText(),"test","[controls] edit round trip");
+        edit.setText("");
+    }
+    private function destroyControls() {
+        integer i;
+        for (0 <= i <= 3) { directions[i].destroy(); tabs[i].destroy(); }
+        page.destroy();
+        border.destroy();
+        sample.destroy();
+        values.destroy();
+        vertical.destroy();
+        horizontal.destroy();
+        edit.destroy();
+        controls.destroy();
+    }
     private function resizePanel(real w, real h) {
         integer i;
         real buttonWidth;
@@ -79,8 +194,17 @@ library UTAdaptiveFrame requires AdaptiveFrame, FrameInset, FrameButton, FramePr
         assert.Integer(DzFrameGetPointRelativePoint(l,ANCHOR_RIGHT),ANCHOR_LEFT,"[AdaptiveFrame] left targets leading edge");
         assert.Integer(DzFrameGetPointRelativePoint(r,ANCHOR_LEFT),ANCHOR_RIGHT,"[AdaptiveFrame] right targets trailing edge");
     }
+    private function finishPreview() {
+        edit.setFocus(false);
+        tabs[1].baseButton.testPointerEvent(FRAME_MOUSE_LEAVE);
+    }
+    private function focusPreview() {
+        edit.setFocus(true);
+        Trace("[AdaptiveSkinFocus] ready");
+        UnitTestAutoTimer(5.0,0.0,function finishPreview,null);
+    }
     private function centerDemo() {
-        if (panel != 0) { panel.setLargeTitle(true).setDragPosition(0.4,0.34); }
+        if (panel != 0) { panel.setLargeTitle(true).setDragPosition(0.238,0.34); tabs[1].baseButton.testPointerEvent(FRAME_MOUSE_ENTER); Trace("[AdaptiveControls] ready"); Trace("[AdaptiveSkinIdle] ready"); UnitTestAutoTimer(5.0,0.0,function focusPreview,null); }
     }
     private function leftTextDemo() {
         if (panel == 0) { return; }
@@ -176,6 +300,7 @@ library UTAdaptiveFrame requires AdaptiveFrame, FrameInset, FrameButton, FramePr
     private function createDemo() {
         integer i;
         buildDemo();
+        buildControls();
         assert.Integer(buttons[0].testButtonTiles(),3,"[AdaptiveFrame] horizontal button uses three slices");
         resizePanel(0.54,0.32);
         for (0 <= i <= 3) {
@@ -283,6 +408,7 @@ library UTAdaptiveFrame requires AdaptiveFrame, FrameInset, FrameButton, FramePr
         panel.setDragPosition(0.4,0.34);
         assert.Integer(uiDragger.size,baselineDrags + 1,"[drag] exactly one dragger");
     }
+    private integer baselineIds;
     private integer baselineSizes;
     private integer baselinePoints;
     private integer activeSizes;
@@ -296,6 +422,7 @@ library UTAdaptiveFrame requires AdaptiveFrame, FrameInset, FrameButton, FramePr
         if (tick == 0) {
             buildDemo();
             checkDrag();
+            buildControls();
             activeSizes = resizer.size;
             activePoints = rePointer.size;
             longTitle.setState(true,true);
@@ -316,7 +443,9 @@ library UTAdaptiveFrame requires AdaptiveFrame, FrameInset, FrameButton, FramePr
             assert.String(buttons[0].testAppearance(),"idle","[AdaptiveFrame] release after leave stays idle");
             buttons[0].testPointerEvent(FRAME_MOUSE_ENTER);
             assert.String(buttons[0].testAppearance(),"hover","[AdaptiveFrame] destroy while hovered");
+            destroyControls();
             destroyDemo();
+            assert.Integer(uiId.getActiveCount(),baselineIds,"[controls] native frame ids returned to baseline");
             assert.Integer(uiDragger.size,baselineDrags,"[drag] destroyed draggers return to baseline");
             assert.Integer(resizer.size,baselineSizes,"[AdaptiveFrame] destroyed sizes return to baseline");
             assert.Integer(rePointer.size,baselinePoints,"[AdaptiveFrame] destroyed anchors return to baseline");
@@ -333,6 +462,7 @@ library UTAdaptiveFrame requires AdaptiveFrame, FrameInset, FrameButton, FramePr
     }
     private function lifecycleTest() {
         timer driver = CreateTimer();
+        baselineIds = uiId.getActiveCount();
         baselineDrags = uiDragger.size;
         checkLegacyDrag();
         baselineSizes = resizer.size;

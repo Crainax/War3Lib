@@ -18,13 +18,15 @@ library UIEditbox requires STRUCT_SHARED_REQUIRE_UI,UITextModule,UIEventModule {
 
         // 创建文本
         // parent: 父级框架
-        static method create (integer parent) -> thistype {
+        static method createTemplate (integer parent, string templateName) -> thistype {
             thistype this = allocate();
             id = uiId.get();
-            ui = DzCreateFrameByTagName("EDITBOX",STRING_EDITBOX + I2S(id),parent,TEMPLATE_EDITBOX,0);
+            ui = DzCreateFrameByTagName("EDITBOX",STRING_EDITBOX + I2S(id),parent,templateName,0);
             STRUCT_SHARED_UI_ONCREATE(uiEditbox)
             return this;
         }
+
+        static method create(integer parent) -> thistype { return thistype.createTemplate(parent,TEMPLATE_EDITBOX); }
 
         // 设置焦点
         method setFocus (boolean focus) -> thistype {

@@ -16,7 +16,7 @@
 //# dependency:resource/ui/frame/rule.blp
 //# dependency:resource/ui/frame/close.blp
 //# dependency:resource/ui/frame/close-hover.blp
-library AdaptiveFrame requires FrameTheme, FrameNineSlice, UIButton, UIExtendDrag, UIExtendEvent, UIImage, UIText, UIExtendResize, UIHashTable {
+library AdaptiveFrame requires FrameCoordinates, FrameTheme, FrameNineSlice, UIButton, UIExtendDrag, UIExtendEvent, UIImage, UIText, UIExtendResize, UIHashTable {
     public struct adaptiveFrame {
         private frameNineSlice skin;
         private uiImage content;
@@ -38,64 +38,13 @@ library AdaptiveFrame requires FrameTheme, FrameNineSlice, UIButton, UIExtendDra
         private static thistype draggablePanels[];
         private static integer dragCount = 0;
 
-        private static integer screenLayout = 0;
-        // exRePoint 保存真实相对框架。原生读取返回布局对象，不能用作 frame 句柄。
-        private method centerCoordinate(boolean horizontal) -> real {
-            integer frame = skin.root.ui;
-            integer wanted = ANCHOR_CENTER;
-            integer anchor;
-            integer nextAnchor;
-            integer relative;
-            integer layout;
-            rePointer ptr;
-            real value = 0;
-            real span;
-            real offset;
-            integer depth = 0;
-            while (frame != 0 && depth < 128) {
-                depth += 1;
-                if (frame == DzGetGameUI()) {
-                    if (horizontal) { return value + ModuloInteger(wanted,3)*0.4; }
-                    return value + (2 - wanted/3)*0.3;
-                }
-                ptr = LoadInteger(HASH_UI,frame,HASH_KEY_UI_EXTEND_REPOINTER);
-                if (ptr != 0) {
-                    anchor = ptr.anchor;
-                    relative = ptr.relative;
-                    nextAnchor = ptr.relativeAnchor;
-                    offset = ptr.offsetY;
-                    if (horizontal) { offset = ptr.offsetX * GetResizeRate(); }
-                } else {
-                    anchor = 0;
-                    while (anchor <= 8 && !DzFrameGetPointValid(frame,anchor)) { anchor += 1; }
-                    if (anchor > 8) { break; }
-                    layout = DzFrameGetPointRelative(frame,anchor);
-                    nextAnchor = DzFrameGetPointRelativePoint(frame,anchor);
-                    relative = 0;
-                    if (layout == screenLayout) { relative = DzGetGameUI(); }
-                    else if (layout != 0) { relative = DzFrameGetParent(frame); }
-                    offset = DzFrameGetPointY(frame,anchor);
-                    if (horizontal) { offset = DzFrameGetPointX(frame,anchor); }
-                }
-                if (horizontal) {
-                    span = DzFrameGetWidth(frame);
-                    value += offset + (ModuloInteger(wanted,3)-ModuloInteger(anchor,3))*span*0.5;
-                } else {
-                    span = DzFrameGetHeight(frame);
-                    value += offset + (anchor/3-wanted/3)*span*0.5;
-                }
-                frame = relative;
-                wanted = nextAnchor;
-            }
-            return value;
-        }
         method getDragX() -> real {
             if (dragIndex != 0) { return dragHit.getDragX(); }
-            return this.centerCoordinate(true);
+            return frameCoordinates.centerCoordinate(skin.root.ui,true);
         }
         method getDragY() -> real {
             if (dragIndex != 0) { return dragHit.getDragY(); }
-            return this.centerCoordinate(false);
+            return frameCoordinates.centerCoordinate(skin.root.ui,false);
         }
         private method updateBounds() {
             real halfW = skin.width * GetResizeRate() * 0.5;
@@ -158,7 +107,7 @@ library AdaptiveFrame requires FrameTheme, FrameNineSlice, UIButton, UIExtendDra
         method getHeight() -> real { return skin.height; }
         method setPoint(integer anchor, integer relative, integer relativeAnchor, real x, real y) -> thistype {
             skin.root.exRePoint(anchor,relative,relativeAnchor,x,y);
-            if (dragIndex != 0) { dragHit.stopDrag().setDragPosition(this.centerCoordinate(true),this.centerCoordinate(false)); }
+            if (dragIndex != 0) { dragHit.stopDrag().setDragPosition(frameCoordinates.centerCoordinate(skin.root.ui,true),frameCoordinates.centerCoordinate(skin.root.ui,false)); }
             return this;
         }
         method show(boolean visible) -> thistype {
@@ -243,11 +192,7 @@ library AdaptiveFrame requires FrameTheme, FrameNineSlice, UIButton, UIExtendDra
             dragIndex = 0;
             customBounds = false;
             dragHit = uiBtn.createBlank(skin.root.ui);
-            if (screenLayout == 0) {
-                dragHit.setPoint(ANCHOR_CENTER,DzGetGameUI(),ANCHOR_CENTER,0,0);
-                screenLayout = DzFrameGetPointRelative(dragHit.ui,ANCHOR_CENTER);
-                dragHit.clearPoint();
-            }
+            frameCoordinates.calibrate(dragHit.ui);
             dragHit.setAllPoint(skin.root.ui).show(false);
 
             // 位移由未缩放的锚框承担，改字号时标题中心不会一起向下移动。

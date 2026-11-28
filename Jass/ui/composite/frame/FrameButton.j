@@ -20,10 +20,11 @@ library FrameButton requires FrameTheme, UIImage, UIButton, UIExtendResize, UIEx
         uiImage root;
         real width;
         real height;
+        string prefix;
         private uiImage tile[3];
         method setSize(real w, real h) -> thistype {
             width = RMaxBJ(w,0.0155);
-            height = 0.029;
+            height = RMaxBJ(h,0.011);
             root.exReSize(width,height);
             tile[0].exReSize(0.00725,height);
             tile[1].exReSize(width - 0.0145,height);
@@ -32,13 +33,14 @@ library FrameButton requires FrameTheme, UIImage, UIButton, UIExtendResize, UIEx
         }
         method setStyle(string style) {
             integer i;
-            for (0 <= i <= 2) { tile[i].setTexture(FrameTexture("btn-" + style + I2S(i))); }
+            for (0 <= i <= 2) { tile[i].setTexture(FrameTexture(prefix + style + I2S(i))); }
         }
         static method create(integer parent, real w) -> thistype {
             thistype this = allocate();
             integer i;
             root = uiImage.create(parent).setTexture(UI_STRING_PATH_BLANK);
             for (0 <= i <= 2) { tile[i] = uiImage.create(root.ui).setPoint(ANCHOR_LEFT+i,root.ui,ANCHOR_LEFT+i,0,0); }
+            prefix = "btn-";
             this.setStyle("idle");
             return this.setSize(w,0.029);
         }
@@ -69,6 +71,14 @@ library FrameButton requires FrameTheme, UIImage, UIButton, UIExtendResize, UIEx
         private boolean hasIcon;
         private string caption;
         boolean enabled;
+        uiEvent styleChanged;
+        uiEvent sizeChanged;
+        method getStyle() -> string { return appearance; }
+        method setSkinPrefix(string prefix) {
+            skin.prefix = prefix;
+            skin.setStyle(appearance);
+            stripes.show(prefix == "btn-" && skin.width >= 0.105);
+        }
         uiEvent clicked; // 本地事件，参数是按钮实例。
         method getRoot() -> uiImage { return skin.root; }
         method getWidth() -> real { return skin.width; }
@@ -84,9 +94,12 @@ library FrameButton requires FrameTheme, UIImage, UIButton, UIExtendResize, UIEx
             return this.setWidth(skin.width);
         }
         method setWidth(real w) -> thistype {
+            return this.setSize(w,skin.height);
+        }
+        method setSize(real w, real h) -> thistype {
             real iconSize;
-            skin.setSize(w,skin.height);
-            stripes.show(skin.width >= 0.105);
+            skin.setSize(w,h);
+            stripes.show(skin.prefix == "btn-" && skin.width >= 0.105);
             iconSize = RMinBJ(skin.width,skin.height) - 0.010;
             icon.exReSize(iconSize,iconSize);
             if (hasIcon && caption != "") {
@@ -96,6 +109,7 @@ library FrameButton requires FrameTheme, UIImage, UIButton, UIExtendResize, UIEx
                 icon.exRePoint(ANCHOR_CENTER,skin.root.ui,ANCHOR_CENTER,0,0);
                 label.exRePoint(ANCHOR_CENTER,skin.root.ui,ANCHOR_CENTER,0,0);
             }
+            if (sizeChanged != 0) { sizeChanged.evaluate(this); }
             return this;
         }
         method setIcon(string path) -> thistype {
@@ -108,6 +122,7 @@ library FrameButton requires FrameTheme, UIImage, UIButton, UIExtendResize, UIEx
             if (appearance != style) {
                 skin.setStyle(style);
                 appearance = style;
+                if (styleChanged != 0) { styleChanged.evaluate(this); }
             }
         }
         private method pointerEvent(integer eventId) {
@@ -144,6 +159,8 @@ library FrameButton requires FrameTheme, UIImage, UIButton, UIExtendResize, UIEx
             thistype this = allocate();
             skin = frameButtonSkin.create(parent,w);
             caption = text;
+            styleChanged = 0;
+            sizeChanged = 0;
             clicked = 0;
             hasIcon = false;
             hovered = false;
