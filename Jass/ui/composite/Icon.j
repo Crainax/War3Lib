@@ -25,7 +25,6 @@
 //   - UIText
 //   - UIImage
 //   - UIButton
-//   - UISprite
 //
 // 使用示例：
 //   icon myIcon = icon.create(parentFrame, true, true);
@@ -33,15 +32,13 @@
 //
 //===========================================================================
 
-//# dependency:resource/ui/model/cooldown_center.mdx
-
 #define ICON_PADDING_CORNER 0.003  // 角落文字的默认内边距
 
 //! zinc
 /*
 [按钮]整合到了一起
 */
-library Icon requires BaseAnim, GrowData, UIText, UIImage,UIBorder, UIButton,UISprite,ProgressAnim,UIExtendResize,UILayer{
+library Icon requires BaseAnim, GrowData, UIText, UIImage,UIBorder, UIButton,UIExtendResize,UILayer{
 
     public struct icon {
         // UI组件
@@ -51,7 +48,6 @@ library Icon requires BaseAnim, GrowData, UIText, UIImage,UIBorder, UIButton,UIS
         uiImage glowImage;      // 流光特效图片
         uiText cornerText;      // 角落文字
         uiBtn clickBtn;      // 点击按钮
-        uiSprite cdSprite;      // CD显示精灵
         integer parent; // 父级UI()
 
         // 动画相关
@@ -70,12 +66,9 @@ library Icon requires BaseAnim, GrowData, UIText, UIImage,UIBorder, UIButton,UIS
         integer spRelativeAnchor;
         real spOffsetX;
         real spOffsetY;
-        uiImage cdSpriteImage; // 用于CD显示的辅助图片
 
         // 右下角文字配置
         integer cornerTextSize;           // 右下角文字大小
-        boolean cornerBorderEnabled;      // 是否启用右下角边框
-        uiImage cornerShadeImage;         // 右下角背景图片(不使用边框时)
         real cornerPadding;               // 右下角文字的内边距
 
         // 右上角文字
@@ -94,8 +87,6 @@ library Icon requires BaseAnim, GrowData, UIText, UIImage,UIBorder, UIButton,UIS
             cornerText    = 0;
             clickBtn      = 0;
             glowImage     = 0;
-            cdSprite      = 0;
-            cdSpriteImage = 0;
 
             // 动画相关
             glowAnim = 0;
@@ -107,8 +98,6 @@ library Icon requires BaseAnim, GrowData, UIText, UIImage,UIBorder, UIButton,UIS
 
             // 右下角配置
             cornerTextSize      = 2;
-            cornerBorderEnabled = true;
-            cornerShadeImage    = 0;
             cornerPadding       = ICON_PADDING_CORNER;
 
             // 右上角
@@ -148,11 +137,6 @@ library Icon requires BaseAnim, GrowData, UIText, UIImage,UIBorder, UIButton,UIS
             mainImage = existingImage;
 
             return this;
-        }
-
-        // 从现有UI创建图标(parent是后面创建东西的parent)
-        static method createSimple(integer parent) -> thistype {
-            return fromExistingUI(uiImage.createSimple(parent),parent);
         }
 
         // 更新流光尺寸c
@@ -234,10 +218,8 @@ library Icon requires BaseAnim, GrowData, UIText, UIImage,UIBorder, UIButton,UIS
             if (value == null) {
                 if (cornerText.isExist()) {
                     cornerText.show(false);
-                    if (cornerBorderEnabled && cornerShade.isExist()) {
+                    if (cornerShade.isExist()) {
                         cornerShade.show(false);
-                    } else if (!cornerBorderEnabled && cornerShadeImage.isExist()) {
-                        cornerShadeImage.show(false);
                     }
                 }
                 return this;
@@ -246,41 +228,19 @@ library Icon requires BaseAnim, GrowData, UIText, UIImage,UIBorder, UIButton,UIS
             // 创建或更新cornerText
             if (!cornerText.isExist()) {
                 padding = cornerPadding;
-                if (cornerBorderEnabled) {
-                    // 使用边框模式
-                    if (isSimple) {
-                        cornerShade = uiBorder.createCornerBorder(uilayer.lv[1]);
-                        cornerText = uiText.create(cornerShade.ui);
-                    } else {
-                        cornerShade = uiBorder.createCornerBorder(this.parent);
-                        cornerText = uiText.create(cornerShade.ui);
-                    }
-                    cornerText.setFontSize(cornerTextSize)
-                        .setPoint(ANCHOR_BOTTOMRIGHT, mainImage.ui, ANCHOR_BOTTOMRIGHT, -padding, padding);
-                    cornerShade.setPoint(ANCHOR_TOPLEFT, cornerText.ui, ANCHOR_TOPLEFT, -padding, padding)
-                        .setPoint(ANCHOR_BOTTOMRIGHT, cornerText.ui, ANCHOR_BOTTOMRIGHT, padding, -padding);
+                if (isSimple) {
+                    cornerShade = uiBorder.createCornerBorder(uilayer.lv[1]);
                 } else {
-                    // 使用纯图片背景模式
-                    if (isSimple) {
-                        cornerShadeImage = uiImage.create(uilayer.lv[1]);
-                    } else {
-                        cornerShadeImage = uiImage.create(this.parent);
-                    }
-                    cornerShadeImage.setTexture("UI\\Widgets\\EscMenu\\Human\\editbox-background.blp");
-                    cornerText = uiText.create(cornerShadeImage.ui);
-                    cornerText.setFontSize(cornerTextSize)
-                        .setPoint(ANCHOR_BOTTOMRIGHT, mainImage.ui, ANCHOR_BOTTOMRIGHT, -padding, padding);
-                    cornerShadeImage.setPoint(ANCHOR_TOPLEFT, cornerText.ui, ANCHOR_TOPLEFT, -padding, padding)
-                        .setPoint(ANCHOR_BOTTOMRIGHT, cornerText.ui, ANCHOR_BOTTOMRIGHT, padding, -padding);
+                    cornerShade = uiBorder.createCornerBorder(this.parent);
                 }
+                cornerText = uiText.create(cornerShade.ui).setFontSize(cornerTextSize)
+                    .setPoint(ANCHOR_BOTTOMRIGHT, mainImage.ui, ANCHOR_BOTTOMRIGHT, -padding, padding);
+                cornerShade.setPoint(ANCHOR_TOPLEFT, cornerText.ui, ANCHOR_TOPLEFT, -padding, padding)
+                    .setPoint(ANCHOR_BOTTOMRIGHT, cornerText.ui, ANCHOR_BOTTOMRIGHT, padding, -padding);
             }
             cornerText.setText(value);
             cornerText.show(true);
-            if (cornerBorderEnabled) {
-                cornerShade.show(true);
-            } else {
-                cornerShadeImage.show(true);
-            }
+            cornerShade.show(true);
             return this;
         }
 
@@ -305,10 +265,6 @@ library Icon requires BaseAnim, GrowData, UIText, UIImage,UIBorder, UIButton,UIS
                     cornerShade.destroy();
                     cornerShade = 0;
                 }
-                if (cornerShadeImage.isExist()) {
-                    cornerShadeImage.destroy();
-                    cornerShadeImage = 0;
-                }
                 cornerText = 0;
             }
             return this;
@@ -324,27 +280,6 @@ library Icon requires BaseAnim, GrowData, UIText, UIImage,UIBorder, UIButton,UIS
                 topRightShade.destroy();
                 topRightText  = 0;
                 topRightShade = 0;
-            }
-            return this;
-        }
-
-        // 启用或禁用右下角边框
-        method enableCornerBorder(boolean flag) -> thistype {
-            if (!this.isExist()) {return this;}
-            this.cornerBorderEnabled = flag;
-            // 如果已创建cornerText，需要重建
-            if (cornerText.isExist()) {
-                // 销毁旧的，标记需要重建
-                cornerText.destroy();
-                if (cornerShade.isExist()) {
-                    cornerShade.destroy();
-                    cornerShade = 0;
-                }
-                if (cornerShadeImage.isExist()) {
-                    cornerShadeImage.destroy();
-                    cornerShadeImage = 0;
-                }
-                cornerText = 0;
             }
             return this;
         }
@@ -403,31 +338,6 @@ library Icon requires BaseAnim, GrowData, UIText, UIImage,UIBorder, UIButton,UIS
             if (shadowImage.isExist()) {
                 shadowImage.show(flag);
             }
-            return this;
-        }
-
-        // CD显示相关方法
-        // func回调函数中的eventdata.get时是返回这个icon本体
-        method startCooldown(real duration,onProgressEnd func) -> thistype {
-            if (!this.isExist()) {return this;}
-            if (!cdSprite.isExist()) {
-                if (isSimple) {
-                    cdSpriteImage = uiImage.create(uilayer.lv[1])
-                        .setTexture(UI_STRING_PATH_BLANK)
-                        .setAllPoint(mainImage.ui)
-                        .setClip(true);
-                    cdSprite = uiSprite.create(cdSpriteImage.ui);
-                } else {
-                    cdSprite = uiSprite.create(mainImage.ui);
-                }
-                cdSprite.setPoint(ANCHOR_CENTER,mainImage.ui,ANCHOR_CENTER,0,0)
-                    .setSize(0.001,0.001)
-                    .setModel("ui\\model\\cooldown_center.mdx",0,0)
-                    .setAnimate(0,false);
-                uiHashTable(cdSprite).eventdata.bind(this);
-            }
-            cdSprite.progAnimate(0,1,duration,func);
-            cdSprite.setScale(sizeY / 0.038);
             return this;
         }
 
@@ -517,11 +427,8 @@ library Icon requires BaseAnim, GrowData, UIText, UIImage,UIBorder, UIButton,UIS
 
         method onDestroy() {
             if (glowAnim.isExist()) { glowAnim.destroy(); glowAnim = 0; }
-            if (cdSprite.isExist()) { cdSprite.destroy(); cdSprite = 0; }
-            if (cdSpriteImage.isExist()) { cdSpriteImage.destroy(); cdSpriteImage = 0; }
             if (shadowImage.isExist()) { shadowImage.destroy(); shadowImage = 0; }
             if (cornerShade.isExist()) { cornerShade.destroy(); cornerShade = 0; }
-            if (cornerShadeImage.isExist()) { cornerShadeImage.destroy(); cornerShadeImage = 0; }
             if (cornerText.isExist()) { cornerText.destroy(); cornerText = 0; }
             if (topRightShade.isExist()) { topRightShade.destroy(); topRightShade = 0; }
             if (topRightText.isExist()) { topRightText.destroy(); topRightText = 0; }

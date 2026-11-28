@@ -159,7 +159,7 @@ library UTUnitPanel requires UnitPanel, UnitTestUIRuler, UIButton, UIImage, UITe
 	integer testCount = 0;
 	// 初始化测试内容
 	function Init () {
-		#define testInit2(name,evt) unitPanel.on/**/name/**/evt(function () {BJDebugMsg(#name + " " + #evt);});
+		#define testInit2(name,evt) unitPanel.on##name##evt(function () {BJDebugMsg(#name + " " + #evt);});
 
 		#define testInit2In(name) \
 		testInit2(name,Enter) CRNL \
@@ -214,13 +214,6 @@ library UTUnitPanel requires UnitPanel, UnitTestUIRuler, UIButton, UIImage, UITe
 	function TTestUTUnitPanel2 (player p) { //移除所有原生UI到屏幕外
 		unitPanel.iconAttack.setCornerText("Lv.1");
 		unitPanel.iconArmor.setCornerText("1级");
-	}
-	function TTestUTUnitPanel3 (player p) {
-		unitPanel.iconAttack.startCooldown(3.0,0);
-		unitPanel.iconArmor.startCooldown(5.0,0);
-	}
-	function TTestUTUnitPanel4 (player p) {
-		unitPanel.iconArmor.startCooldown(0,0);
 	}
 	function TTestUTUnitPanel5 (player p) {
 		#ifdef UnitPanelShowBuilding
@@ -393,8 +386,6 @@ library UTUnitPanel requires UnitPanel, UnitTestUIRuler, UIButton, UIImage, UITe
 			}
 			if (str == "s1") TTestUTUnitPanel1(GetTriggerPlayer());
 			else if(str == "s2") TTestUTUnitPanel2(GetTriggerPlayer());
-			else if(str == "s3") TTestUTUnitPanel3(GetTriggerPlayer());
-			else if(str == "s4") TTestUTUnitPanel4(GetTriggerPlayer());
 			else if(str == "s5") TTestUTUnitPanel5(GetTriggerPlayer());
 			else if(str == "s6") TTestUTUnitPanel6(GetTriggerPlayer());
 			else if(str == "s7") TTestUTUnitPanel7(GetTriggerPlayer());

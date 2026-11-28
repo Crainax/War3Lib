@@ -11,16 +11,13 @@
 *
 * 测试指令:
 * s1 - 创建/销毁基础图标
-*  s1a - 从现有UI创建图标
 * -text <string> - 设置角落文字,如: -text 测试
 * s3 - 开启/关闭流光效果
 * s4 - 开启/关闭暗遮罩
 * s5 - 测试点击事件
-* s6 - 测试CD显示(10秒)
 * s7 - 显示/隐藏图标
 * s8 - 开启自动尺寸
 * s9 - 循环切换右下角文字大小(2-5)
-* s10 - 切换右下角边框开关
 * -destroy - 销毁图标
 * -size(x,y) - 设置图标大小,如: -size 0.04 0.04
 * -cornersize <size> - 设置右下角文字大小,如: -cornersize 3
@@ -46,7 +43,6 @@ library UTIcon requires Icon {
 	private boolean isTest3Active = false;
 	private boolean isTest4Active = false;
 	private boolean isTest7Active = false;
-	private boolean isTest10Active = false;
 	private integer currentTextSize = 2;
 
 	// 基础图标创建和显示测试
@@ -65,26 +61,6 @@ library UTIcon requires Icon {
 			testIcon1 = 0;
 			isTest1Active = false;
 			BJDebugMsg("基础图标已关闭");
-		}
-	}
-
-	// 添加新的测试函数
-	function TTestUTIcon1a (player p) {
-		uiImage img = 0;
-		if (!isTest1Active) {
-			// 从现有UI创建icon
-			testIcon1 = icon.createSimple(DzSimpleFrameFindByName("SimpleInfoPanelIconArmor", 2))
-				.setSize(0.08,0.08)
-				.setPoint(ANCHOR_CENTER, DzGetGameUI(), ANCHOR_CENTER, 0.0, 0.0)
-				.setTexture("ReplaceableTextures\\CommandButtons\\BTNSorceress.blp");
-
-			isTest1Active = true;
-			BJDebugMsg("已从现有UI创建图标 - 输入s1a可关闭");
-		} else {
-			testIcon1.destroy();
-			testIcon1 = 0;
-			isTest1Active = false;
-			BJDebugMsg("从现有UI创建的图标已关闭");
 		}
 	}
 
@@ -153,17 +129,6 @@ library UTIcon requires Icon {
 		BJDebugMsg("事件已绑定 - 请点击图标测试");
 	}
 
-	// CD显示测试
-	function TTestUTIcon6 (player p) {
-		if (!testIcon1.isExist()) {
-			BJDebugMsg("请先使用s1创建基础图标");
-			return;
-		}
-
-		testIcon1.startCooldown(10.0,0);
-		BJDebugMsg("CD显示已开始 - 持续10秒");
-	}
-
 	// 显示/隐藏测试(both生效)
 	function TTestUTIcon7 (player p) {
 		if (!testIcon1.isExist()) {
@@ -209,26 +174,6 @@ library UTIcon requires Icon {
 		testIcon1.setCornerTextSize(currentTextSize);
 		testIcon1.setCornerText("99"); // 确保有文字显示
 		BJDebugMsg("右下角文字大小已设置为: " + I2S(currentTextSize));
-	}
-
-	// 右下角边框开关测试
-	function TTestUTIcon10 (player p) {
-		if (!testIcon1.isExist()) {
-			BJDebugMsg("请先使用s1创建基础图标");
-			return;
-		}
-
-		if (!isTest10Active) {
-			testIcon1.enableCornerBorder(false);
-			testIcon1.setCornerText("88"); // 重新设置以触发重建
-			isTest10Active = true;
-			BJDebugMsg("右下角边框已禁用(使用纯背景) - 输入s10可恢复");
-		} else {
-			testIcon1.enableCornerBorder(true);
-			testIcon1.setCornerText("88"); // 重新设置以触发重建
-			isTest10Active = false;
-			BJDebugMsg("右下角边框已启用");
-		}
 	}
 
 	// 独立 padding 测试: 0.035图标,右上角padding=0.001,右下角padding=0.0015
@@ -439,16 +384,13 @@ library UTIcon requires Icon {
 			BJDebugMsg("[Icon] 单元测试已加载");
 			BJDebugMsg("测试指令:");
 			BJDebugMsg("s1 - 创建/销毁基础图标");
-			BJDebugMsg(" s1a - 从现有UI创建图标");
 			BJDebugMsg("-text <string> - 设置角落文字,如: -text 测试");
 			BJDebugMsg("s3 - 开启/关闭流光效果");
 			BJDebugMsg("s4 - 开启/关闭暗遮罩");
 			BJDebugMsg("s5 - 测试点击事件");
-			BJDebugMsg("s6 - 测试CD显示(10秒)");
 			BJDebugMsg("s7 - 显示/隐藏图标");
 			BJDebugMsg("s8 - 开启自动尺寸");
 			BJDebugMsg("s9 - 循环切换右下角文字大小(2-5)");
-			BJDebugMsg("s10 - 切换右下角边框开关");
 			BJDebugMsg("-destroy - 销毁图标");
 			BJDebugMsg("-size(x,y) - 设置图标大小,如: -size 0.04 0.04");
 			BJDebugMsg("-cornersize <size> - 设置右下角文字大小,如: -cornersize 3");
@@ -468,15 +410,12 @@ library UTIcon requires Icon {
 				return;
 			}
 			if (str == "s1") TTestUTIcon1(GetTriggerPlayer());
-			else if(str == "s1a") TTestUTIcon1a(GetTriggerPlayer());
 			else if(str == "s3") TTestUTIcon3(GetTriggerPlayer());
 			else if(str == "s4") TTestUTIcon4(GetTriggerPlayer());
 			else if(str == "s5") TTestUTIcon5(GetTriggerPlayer());
-			else if(str == "s6") TTestUTIcon6(GetTriggerPlayer());
 			else if(str == "s7") TTestUTIcon7(GetTriggerPlayer());
 			else if(str == "s8") TTestUTIcon8(GetTriggerPlayer());
 			else if(str == "s9") TTestUTIcon9(GetTriggerPlayer());
-			else if(str == "s10") TTestUTIcon10(GetTriggerPlayer());
 			else if(str == "s11") TTestUTIcon11(GetTriggerPlayer());
 		});
 
