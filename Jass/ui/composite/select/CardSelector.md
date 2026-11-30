@@ -92,6 +92,6 @@
 
 卡牌比例350:948，宽度宏0.14，高度由宽度推导；整组中心Y偏移0.075，以红框示意的纵向区域为参照。边框中段为细直线，正文左右内边距0.013；顶部图标、标题与正文跟随新高度重新定位。
 
-通过dependency导入`ui/cardselector_tall_v2/face_top.blp`、`face_bottom.blp`、`hover_top.blp`、`hover_bottom.blp`，每张均为256×512。两个uiImage拼成卡面，另外两个uiImage拼成纯金黄色悬停外光；各上下半张共用中央接缝锚点，显示比例仍为350:948。卡面从原始大图重新裁切，BLP质量95，保留透明通道。拆分后的总像素数仍为256×1024，不代表总分辨率提升。
+旧版通过dependency导入`ui/cardselector_tall_v2/face_top.blp`、`face_bottom.blp`、`hover_top.blp`、`hover_bottom.blp`，每张均为256×512。两个uiImage拼成卡面，另外两个uiImage拼成纯金黄色悬停外光；各上下半张共用中央接缝锚点，显示比例仍为350:948。卡面从原始大图重新裁切，BLP质量95，保留透明通道。拆分后的总像素数仍为256×1024，不代表总分辨率提升。
 
-源图、裁切PNG、BLP及解码拼接预览位于`D:/War3Asset/Asset/Xlimon/Icon/20261011/cardselector_tall_v2`；导入副本位于`D:/War3Asset/Import/resource/ui/cardselector_tall_v2`。v1保留备份，不再由CardSelector导入。
+源图、裁切PNG、BLP及解码拼接预览位于`D:/War3Asset/Asset/Xlimon/Icon/20261011/cardselector_tall_v2`；原导入副本已归档至`D:/War3/Achives`。v1保留备份，不再由CardSelector导入。
