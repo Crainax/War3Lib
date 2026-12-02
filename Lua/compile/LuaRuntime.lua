@@ -1,3 +1,4 @@
+-- 构建期生成 Lua 引导与临时运行资源；调用方负责结束后恢复，字体补丁仅安装到目标 Lua VM。
 local lfs = require "lfs"
 local fu = require "Lua.utils.FileUtils"
 local path = require "Lua.path"
@@ -137,6 +138,8 @@ local function restore(cleanup)
     removeEmptyDirs(cleanup)
 end
 
+--- 生成固定引导，保留本地磁盘源码优先和 MPQ 回退顺序。
+---@return string # 待写入 plugin_main.lua 的完整源码
 local function pluginMainContent()
     local prefix = path.project == path.libRoot and ("package.lua_engine = " .. luaString(path.luaEngine or 'ydlua') .. "\n") or ''
     -- A selected test can opt into its own experiment without changing the default case.
@@ -168,7 +171,8 @@ xpcall(function()
         local japi = require 'jass.japi'
         assert(type(japi.SetOwner) == 'function', 'InnerJapi启动失败: 缺少SetOwner')
         japi.SetOwner('问号')
-        package.path = 'script\\?.lua;script\\?\\init.lua;' .. package.path
+        -- 保留本地开发模式的磁盘源码优先级，仅将包内兼容模块路径作为 MPQ 回退。
+        package.path = package.path .. ';script\\?.lua;script\\?\\init.lua'
         require('lualib.ui.innerjapi.font_compat').install(japi)
     end
     require 'script'

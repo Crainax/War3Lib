@@ -1,4 +1,5 @@
 -- 用例：启动期字体兼容安装、FDF 字宽一致、缓存调用与默认 32ppem 上限回归
+-- 只读取本地字形，不参与玩法；本用例拥有帧和定时器，stop() 逆序释放。
 local M = {}
 local print = require('jass.log').info
 local api = require('jass.japi')
@@ -6,29 +7,23 @@ local jass = require('jass.common')
 local storm = require('jass.storm')
 local compat = require('lualib.ui.innerjapi.font_compat')
 local ffi = require('ffi')
+---@type integer[] # 本用例创建并拥有的 TEXT 帧
 local frames = {}
 local timer
 local sample = string.rep('智', 24)
 local path = 'Fonts\\dfst-m3u.ttf'
 local checks = 0
 
+---@param ok boolean # 当前原生断言结果
+---@param message string # 失败定位文本
+---@return nil # 失败抛错，成功计数
 local function check(ok, message)
     assert(ok, message)
     checks = checks + 1
 end
 
-local function u32(pointer)
-    return assert(tonumber(ffi.cast('unsigned int*', pointer)[0]))
-end
-
-local function ppem(frame)
-    local ref = u32(ffi.cast('unsigned char*', frame) + 0x30)
-    local font = u32(ffi.cast('unsigned char*', ref) + 0x20)
-    return u32(ffi.cast('unsigned char*', font) + 0xA4)
-end
-
 --- 由各宿主在 UI 初始化后调用，仅读取本地字形指标。
----@return integer
+---@return integer # 本端完成的原生断言数
 function M.probe()
     checks = 0
     check(api.FrameSetTextFont == compat.set, 'bootstrap installed before test module load')
@@ -37,7 +32,7 @@ function M.probe()
     check(compat.install(api) == cached and compat.install(api) == cached, 'idempotent installation')
     check(compat.get_original(api) ~= cached, 'original native retained for diagnostics')
     local definitions = {}
-    local sizes = {0.0076153846, 0.011, 0.04}
+    local sizes = { 0.0076153846, 0.011, 0.04 }
     for index, size in ipairs(sizes) do
         definitions[#definitions + 1] = ('Frame "TEXT" "FontCompat%d" { FrameFont "%s", %.10f, "", }')
             :format(index, path, size)
@@ -61,7 +56,11 @@ function M.probe()
             end
             api.FrameSetText(frame, sample)
             api.FrameSetAbsolutePoint(frame, 0, 0.03 + (mode - 1) * 0.26, 0.51 - (index - 1) * 0.09)
-            local width, pixels = api.FrameGetTextWidth(frame), ppem(frame)
+            -- 1.27 TEXT +0x30 指向字体引用，引用 +0x20 指向字体对象，+0xA4 保存 ppem。
+            local ref = assert(tonumber(ffi.cast('unsigned int*', ffi.cast('unsigned char*', frame) + 0x30)[0]))
+            local font = assert(tonumber(ffi.cast('unsigned int*', ffi.cast('unsigned char*', ref) + 0x20)[0]))
+            local pixels = assert(tonumber(ffi.cast('unsigned int*', ffi.cast('unsigned char*', font) + 0xA4)[0]))
+            local width = api.FrameGetTextWidth(frame)
             check(width > 0 and pixels > 0, 'nonempty glyphs')
             if mode == 1 then
                 reference_width, reference_ppem = width, pixels
@@ -71,26 +70,35 @@ function M.probe()
             end
             check(index ~= 3 or pixels == 32, 'default 32ppem cap retained')
             print(('FONT_COMPAT size=%.10f mode=%d ppem=%d width=%.8f'):format(size, mode, pixels, width))
-            if index == 3 then api.FrameShow(frame, false) end
+            if index == 3 then
+                api.FrameShow(frame, false)
+            end
         end
     end
     local game = ffi.cast('unsigned char*', ffi.load('kernel32').GetModuleHandleA('Game.dll'))
+    -- 两处字号钳制的分支操作码 0x7E 为 jle；普通 setter 不得将其改成解锁用的 jmp。
     check(game[0xDA5B0] == 0x7E and game[0xE1261] == 0x7E, 'both cap branches untouched')
     print('PASS: font compatibility assertions=' .. checks)
     print('[FONT_COMPAT_READY]')
     return checks
 end
 
+--- 释放本用例拥有的本地帧和定时器；支持重复调用。
+---@return nil # 不改变字体上限
 function M.stop()
     if timer then
         jass.PauseTimer(timer)
         jass.DestroyTimer(timer)
         timer = nil
     end
-    for i = #frames, 1, -1 do api.DestroyFrame(frames[i]) end
+    for i = #frames, 1, -1 do
+        api.DestroyFrame(frames[i])
+    end
     frames = {}
 end
 
+--- UI 就绪后启动一次本地比较，完成标记仅写日志。
+---@return nil # 定时器由 stop 释放
 function M.start()
     timer = jass.CreateTimer()
     jass.TimerStart(timer, 1.5, false, function()

@@ -71,15 +71,12 @@ function M.init(log)
     end
     logger = log
 
+    font_compat.init()
     local module = verify_build()
     local candidate = ffi.cast('unsigned char*', module)
     for _, rva in ipairs(sites) do
         assert(ffi.string(candidate + rva, 12) == original, 'Original clamp blocks do not match')
     end
-    assert(
-        ffi.string(candidate + 0x9CE60, 6) == string.char(0x55, 0x8b, 0xec, 0x56, 0x8b, 0xf1),
-        'Font entry does not match'
-    )
 
     game = candidate
     limit = 32

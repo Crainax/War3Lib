@@ -3,11 +3,11 @@ from pathlib import Path
 import argparse
 import hashlib
 import json
-import shutil
 
 ROOT = Path(__file__).resolve().parents[1]
 FONT_FILES = tuple('lib/ui/innerjapi/' + name + '.lua' for name in
-                   ('font_compat', 'game_build', 'font_size', 'text_font'))
+                   ('font_compat', 'game_build', 'font_size'))
+LEGACY_FORWARDER = 'lib/ui/innerjapi/text_font.lua'
 
 
 def digest(files):
@@ -34,7 +34,8 @@ def verify(project=ROOT):
         raise ValueError('LuaLib dependency outside deps')
     manifest = json.loads((folder / 'manifest.json').read_bytes())
     files = inventory(folder)
-    if files != manifest['files'] or digest(files) != manifest['content_version'] or digest(files) != lock['content_version']:
+    version = digest(files)
+    if files != manifest['files'] or version != manifest['content_version'] or version != lock['content_version']:
         raise ValueError('LuaLib snapshot differs from content lock')
     for name in FONT_FILES:
         if name not in files:
@@ -44,6 +45,7 @@ def verify(project=ROOT):
 
 def sync(source, project=ROOT):
     """保留既有快照的其他文件，仅显式升级字体子集并重新生成内容版本。"""
+    sources = {name: (source / name).read_bytes() for name in FONT_FILES}
     lock_file = project / 'lualib.lock.json'
     if lock_file.exists():
         lock = json.loads(lock_file.read_bytes())
@@ -52,15 +54,18 @@ def sync(source, project=ROOT):
             raise ValueError('LuaLib dependency outside deps')
         manifest = json.loads((folder / 'manifest.json').read_bytes())
         before = inventory(folder)
-        if before != manifest['files'] or digest(before) != lock['content_version']:
+        version = digest(before)
+        if before != manifest['files'] or version != manifest['content_version'] or version != lock['content_version']:
             raise ValueError('refusing to overwrite an edited snapshot')
+        # 仅迁移字体专用快照的旧类型副本，完整 LuaLib 快照保留原类型声明。
+        if set(before) <= set(FONT_FILES) | {LEGACY_FORWARDER, 'types/host.lua'}:
+            (folder / 'types/host.lua').unlink(missing_ok=True)
+        (folder / LEGACY_FORWARDER).unlink(missing_ok=True)
     else:
         folder = project / 'deps/lualib'
         if folder.exists():
             raise ValueError('unlocked dependency directory already exists')
         folder.mkdir(parents=True)
-        (folder / 'types').mkdir()
-        shutil.copy2(source / 'types/host.lua', folder / 'types/host.lua')
         manifest = {'schema': 1, 'included_grows': [], 'included_audios': [],
                     'origin_commit': None, 'origin_public_dirty': True}
         lock = {'path': 'deps/lualib'}
@@ -68,7 +73,7 @@ def sync(source, project=ROOT):
     for name in FONT_FILES:
         target = folder / name
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source / name, target)
+        target.write_bytes(sources[name])
     manifest['files'] = inventory(folder)
     manifest['content_version'] = digest(manifest['files'])
     manifest['origin_public_dirty'] = True
@@ -95,11 +100,12 @@ def stage(payload, project=ROOT):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('--source', type=Path)
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument('--source', type=Path, help='同步字体子集并更新内容锁')
     parser.add_argument('--project', type=Path, default=ROOT)
-    parser.add_argument('--verify', action='store_true')
+    action.add_argument('--verify', action='store_true', help='仅校验现有快照，不写入')
     args = parser.parse_args()
     if args.source:
         sync(args.source.resolve(), args.project.resolve())
-    else:
+    elif args.verify:
         print('FONT COMPAT LOCK PASS', verify(args.project.resolve())[1]['content_version'])

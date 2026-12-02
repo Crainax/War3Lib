@@ -5,18 +5,15 @@
   "origin_commit": null,
   "origin_public_dirty": true,
   "files": {
-    "lib/ui/innerjapi/font_compat.lua": "dafea5cfd98a0711b0d3708ca8bd225c050ae85d078cd8de6082cd40fc3d87f8",
-    "lib/ui/innerjapi/font_size.lua": "a4a1e631974119c741608c873947331ad09b1d09126f5c1e9c36f16e9ae198d8",
-    "lib/ui/innerjapi/game_build.lua": "570fefa3e0aaf3e38b58f48d3ecfc4131bb4e837c9fdb7f4a16b724b2f17e42a",
-    "lib/ui/innerjapi/text_font.lua": "076f3b93ddd3e2e8a53326c954937bc0a3d80e91a877d12747d63f15d7d49f98",
-    "types/host.lua": "9ec70c42e81cf50246e35ab51e2db69912f7786b3db4ed4405a8b9ab31be3012"
+    "lib/ui/innerjapi/font_compat.lua": "1930c9ba1120ea07bd4e5596a98ae51a3894aec216a4167115acbe13ccb2c28e",
+    "lib/ui/innerjapi/font_size.lua": "56d3cddd2ed263243e6135c13619e75d3d906394aa2cbc5fba670f57334189dc",
+    "lib/ui/innerjapi/game_build.lua": "72e998f53290926d8d4ab3ccd187d288f7f757de0fff202f59e3fe0f0cd07ccf"
   },
-  "content_version": "1cc72d65770475da492bccfc6bb4fa6a686c8db81f3c66c18dbbea9fdaeba21b",
+  "content_version": "66d0aa66cbf195621c0b2a575309c22303545315022f3933332efd68b5aa3e28",
   "font_compat_source": {
-    "lib/ui/innerjapi/font_compat.lua": "dafea5cfd98a0711b0d3708ca8bd225c050ae85d078cd8de6082cd40fc3d87f8",
-    "lib/ui/innerjapi/game_build.lua": "570fefa3e0aaf3e38b58f48d3ecfc4131bb4e837c9fdb7f4a16b724b2f17e42a",
-    "lib/ui/innerjapi/font_size.lua": "a4a1e631974119c741608c873947331ad09b1d09126f5c1e9c36f16e9ae198d8",
-    "lib/ui/innerjapi/text_font.lua": "076f3b93ddd3e2e8a53326c954937bc0a3d80e91a877d12747d63f15d7d49f98"
+    "lib/ui/innerjapi/font_compat.lua": "1930c9ba1120ea07bd4e5596a98ae51a3894aec216a4167115acbe13ccb2c28e",
+    "lib/ui/innerjapi/game_build.lua": "72e998f53290926d8d4ab3ccd187d288f7f757de0fff202f59e3fe0f0cd07ccf",
+    "lib/ui/innerjapi/font_size.lua": "56d3cddd2ed263243e6135c13619e75d3d906394aa2cbc5fba670f57334189dc"
   },
-  "font_compat_base_version": "8c4257004a51478b34c5bacb2cb0b4c6c5124de7648abf89afc7b195e58149ef"
+  "font_compat_base_version": "1cc72d65770475da492bccfc6bb4fa6a686c8db81f3c66c18dbbea9fdaeba21b"
 }

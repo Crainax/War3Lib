@@ -1,3 +1,4 @@
+// 本地字体对照夹具：只读字形指标，不影响同步玩法；帧由 Step 回收，完成后销毁本用例定时器。
 #ifndef UTUITextFontConsistencyIncluded
 #define UTUITextFontConsistencyIncluded
 #undef OriginMapUnitTestMode
@@ -14,10 +15,12 @@ library UTUITextFontConsistency initializer Init requires UITextFontUnlock, UITe
         private boolean failed = false
         private string font = "Fonts\\FontConsistency.ttf"
     endglobals
+    // 缓存本端诊断文本；message 为当前断言或度量输出。
     private function Log takes string message returns nothing
         set lines[count] = message
         set count = count + 1
     endfunction
+    // 累计 ok 断言并记录 message，失败标记只用于本地验收。
     private function Check takes boolean ok, string message returns nothing
         set assertions = assertions + 1
         if not ok then
@@ -25,17 +28,7 @@ library UTUITextFontConsistency initializer Init requires UITextFontUnlock, UITe
             call Log("FAIL: " + message)
         endif
     endfunction
-    private function Flush takes nothing returns nothing
-        local integer i = 0
-        call PreloadGenClear()
-        call PreloadGenStart()
-        loop
-            exitwhen i == count
-            call Preload(lines[i])
-            set i = i + 1
-        endloop
-        call PreloadGenEnd("War3Lib\\logs\\FontConsistency-P" + I2S(GetPlayerId(GetLocalPlayer()) + 1) + ".log")
-    endfunction
+    // index 选择字号，mode 选择 FDF/DZ0/DZ1/Unlock；返回本用例拥有的 TEXT。
     private function Row takes integer index, integer mode, real size returns integer
         local integer f = DzCreateFrameByTagName("TEXT", "FontConsistency" + I2S(serial), DzGetGameUI(), "FontConsistency" + I2S(index), serial)
         call Check(f != 0, "TEXT allocation")
@@ -53,6 +46,7 @@ library UTUITextFontConsistency initializer Init requires UITextFontUnlock, UITe
         call DzFrameShow(f, true)
         return f
     endfunction
+    // index/row 定位本地说明文字，text 为标签内容；帧登记到统一清理表。
     private function Label takes integer index, integer row, string text returns nothing
         local integer f = DzCreateFrameByTagName("TEXT", "FontLabel" + I2S(serial), DzGetGameUI(), "FontConsistency1", serial)
         set frames[serial] = f
@@ -61,6 +55,7 @@ library UTUITextFontConsistency initializer Init requires UITextFontUnlock, UITe
         call DzFrameSetText(f, text)
         call DzFrameSetAbsolutePoint(f, 0, 0.005 + I2R(index - 1) * 0.39, 0.51 - I2R(row) * 0.06)
     endfunction
+    // 定时执行一轮字体比较；上一轮帧先回收，第三轮完成后停表。
     private function Step takes nothing returns nothing
         local integer i = 1
         local integer mode
@@ -68,6 +63,9 @@ library UTUITextFontConsistency initializer Init requires UITextFontUnlock, UITe
         local integer baseline
         local integer big
         local real size
+        local integer current_ppem
+        local integer current_font
+        local integer log_index
         local integer baseline_font
         loop
             exitwhen serial == 0
@@ -85,16 +83,23 @@ library UTUITextFontConsistency initializer Init requires UITextFontUnlock, UITe
             loop
                 exitwhen mode > 3
                 set f = Row(i, mode, size)
-                call Check(DzFontPpem(f) > 0 and DzFrameGetWidth(f) > 0, "nonempty glyph metrics")
+                // 1.27 TEXT +0x30 为字体引用，引用 +0x20 为字体对象；同轮只读取一次。
+                set current_ppem = DzFontPpem(f)
+                set current_font = DzFontRead32(DzFontRead32(f + 0x30) + 0x20)
+                call Check(current_ppem > 0 and DzFrameGetWidth(f) > 0, "nonempty glyph metrics")
                 if mode == 0 then
-                    set baseline = DzFontPpem(f)
-                    set baseline_font = DzFontRead32(DzFontRead32(f + 0x30) + 0x20)
+                    set baseline = current_ppem
+                    set baseline_font = current_font
                 elseif mode == 1 or mode == 3 then
-                    call Check(DzFontPpem(f) == baseline and DzFontRead32(DzFontRead32(f + 0x30) + 0x20) == baseline_font, "DZ flags=0 matches FDF")
+                    call Check(current_ppem == baseline and current_font == baseline_font, "DZ flags=0 matches FDF")
                 endif
-                call Log("DZ_FONT_MATRIX phase=" + I2S(phase) + " mode=" + I2S(mode) + " size=" + R2SW(size, 0, 8) + " ppem=" + I2S(DzFontPpem(f)) + " font_object=" + I2S(DzFontRead32(DzFontRead32(f + 0x30) + 0x20)))
+                call Log("DZ_FONT_MATRIX phase=" + I2S(phase) + " mode=" + I2S(mode) + " size=" + R2SW(size, 0, 8) + " ppem=" + I2S(current_ppem) + " font_object=" + I2S(current_font))
                 set mode = mode + 1
             endloop
+            call Label(i, 0, "FDF")
+            call Label(i, 1, "DZ 0")
+            call Label(i, 2, "DZ 1")
+            call Label(i, 3, "Unlock")
             set i = i + 1
         endloop
         set big = Row(1, 1, 0.041 + I2R(phase) * 0.002)
@@ -103,14 +108,6 @@ library UTUITextFontConsistency initializer Init requires UITextFontUnlock, UITe
         call Check(DzFontPpem(big) > 32, "large scoped unlock grows ppem")
         call Log("DZ_FONT_CLAMP phase=" + I2S(phase) + " ppem=" + I2S(DzFontPpem(big)))
         call DzFrameShow(big, false)
-        call Label(1, 0, "FDF")
-        call Label(1, 1, "DZ 0")
-        call Label(1, 2, "DZ 1")
-        call Label(1, 3, "Unlock")
-        call Label(2, 0, "FDF")
-        call Label(2, 1, "DZ 0")
-        call Label(2, 2, "DZ 1")
-        call Label(2, 3, "Unlock")
         set phase = phase + 1
         if phase == 3 then
             if not failed then
@@ -119,8 +116,18 @@ library UTUITextFontConsistency initializer Init requires UITextFontUnlock, UITe
             endif
             call DestroyTimer(GetExpiredTimer())
         endif
-        call Flush()
+        // 按本地玩家单独写日志，避免双客户端竞争；缓冲由当前用例持有。
+        set log_index = 0
+        call PreloadGenClear()
+        call PreloadGenStart()
+        loop
+            exitwhen log_index == count
+            call Preload(lines[log_index])
+            set log_index = log_index + 1
+        endloop
+        call PreloadGenEnd("War3Lib\\logs\\FontConsistency-P" + I2S(GetPlayerId(GetLocalPlayer()) + 1) + ".log")
     endfunction
+    // 隔离 Lua 引擎，加载固定 FDF 并创建本用例定时器。
     private function Init takes nothing returns nothing
         call DzFontResearchIsolate()
         call DzLoadToc("ui\\FontConsistency.toc")
