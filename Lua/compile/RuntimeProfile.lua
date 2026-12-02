@@ -84,6 +84,16 @@ function M.files()
     assert(path.project == path.libRoot and path.buildVersion == '单元测试')
     local root = path.libRoot .. '/runtime/innerjapi/1.49-9/'
     local result = {}
+    -- 字体兼容子集来自 LuaLib 内容锁；本地与封包启动都带上同一份源码。
+    local command = 'py -X utf8 "' .. path.libRoot .. '/tools/font_compat_package.py" --verify'
+    local ok = os.execute(command)
+    assert(ok == true or ok == 0, '字体兼容快照校验失败')
+    for _, name in ipairs({'font_compat', 'game_build', 'font_size', 'text_font'}) do
+        local archive = 'script/lualib/ui/innerjapi/' .. name .. '.lua'
+        result[#result + 1] = {archive=archive,
+            source=path.libRoot .. '/deps/lualib/lib/ui/innerjapi/' .. name .. '.lua',
+            target=path.package .. '/map/' .. archive, replace=true}
+    end
     for _, name in ipairs(assets) do
         assert(lfs.attributes(root .. name, 'mode') == 'file', '缺少内置运行库: ' .. name)
         result[#result+1] = { archive=name, source=root .. name, target=path.package .. (name == 'wenhao_plugin.tga' and '/resource/' or '/map/') .. name, replace=true }

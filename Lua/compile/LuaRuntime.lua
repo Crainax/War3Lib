@@ -168,6 +168,8 @@ xpcall(function()
         local japi = require 'jass.japi'
         assert(type(japi.SetOwner) == 'function', 'InnerJapi启动失败: 缺少SetOwner')
         japi.SetOwner('问号')
+        package.path = 'script\\?.lua;script\\?\\init.lua;' .. package.path
+        require('lualib.ui.innerjapi.font_compat').install(japi)
     end
     require 'script'
     if package.lua_engine == 'innerjapi' then

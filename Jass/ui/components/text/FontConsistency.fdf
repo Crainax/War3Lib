@@ -1,0 +1,2 @@
+Frame "TEXT" "FontConsistency1" { FrameFont "Fonts\FontConsistency.ttf", 0.0076153846, "", }
+Frame "TEXT" "FontConsistency2" { FrameFont "Fonts\FontConsistency.ttf", 0.011, "", }

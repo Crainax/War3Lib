@@ -1,0 +1,703 @@
+---@meta
+
+--- 选敌计算使用的单位位置与碰撞数据。
+---@class SelectorUnit
+---@field id integer # 同步分配的唯一业务编号
+---@field x number # 单位中心横坐标
+---@field y number # 单位中心纵坐标
+---@field collision number # 单位的实际碰撞半径
+
+--- 由地图提供的同步枚举与业务单位注册接口。
+---@class SelectorHost
+---@field assert_sync fun() # 校验当前调用处于同步域
+---@field create_group fun(): integer # 为本次枚举创建临时单位组
+---@field destroy_group fun(group: integer) # 释放本次创建的单位组
+---@field enumerate fun(group: integer, x: number, y: number, radius: number) # 将圆内候选加入指定组
+---@field first fun(group: integer): integer? # 读取组首句柄，空组可返回零或 nil
+---@field remove fun(group: integer, handle: integer) # 从组中移出已访问的句柄
+---@field resolve fun(handle: integer): SelectorUnit? # 将原生句柄解析为已登记单位，未登记时返回 nil
+---@field max_collision number # 所有候选单位碰撞半径的固定上界
+
+--- 本地 TEXT 样式；半径为正时沿圆周分布附加阴影。
+---@class LuaLibOutlineStyle
+---@field radius? number # 描边半径，为零时使用单向阴影
+---@field copies? integer # 附加方向数
+---@field color? integer # ARGB
+---@field x? number # 单向阴影横向偏移
+---@field y? number # 单向阴影纵向偏移
+
+--- 自适应组件仅在本地域创建和销毁，outline 与 listen 返回解绑函数。
+---@alias ButtonClickSound string|false|fun()
+---@alias ButtonHoverStyle 'highlight'|'glow_border'|'skin'|'none'
+---@alias ButtonPressStyle 'none'|'skin'|'scale'|'skin_scale'
+--- 按钮按下及回弹的补间配置。
+---@class ButtonPressOptions
+---@field mode ButtonPressStyle # 按压时采用的皮肤或缩放反馈
+---@field scale? number # 相对原始尺寸的倍率
+---@field down_duration? number # 按下动画时长（秒）
+---@field up_duration? number # 释放回弹时长（秒）
+---@field down_ease? string # 按下动画缓动函数名
+---@field up_ease? string # 释放回弹缓动函数名
+
+--- 本地输入、帧、动画与音效服务。
+---@class ButtonFxHost
+---@field api table # 宿主原生帧接口
+---@field listen? fun(frame:integer,callback:fun(event:string)):fun() # 订阅本地帧事件并返回解绑函数
+---@field play_sound? fun(choice:string,path:string) # 宿主自定义本地音效播放入口
+---@field j? table # 宿主的本地声音原生接口
+---@field clock? AnimClock # 驱动本地动画的时钟
+
+--- 按压时跟随缩放的帧尺寸与偏移。
+---@class ButtonFrameBindOptions
+---@field width? number # 原生画布宽度
+---@field height? number # 原生画布高度
+---@field offset_x? number # 横向锚点偏移
+---@field offset_y? number # 纵向锚点偏移
+---@field follow_button_size? boolean # 是否使用按钮当前尺寸作为缩放基准
+
+---@alias ButtonScaleTarget fun(scale:number,w:number,h:number,base_w:number,base_h:number)|{set_size:fun(self:table,w:number,h:number)}
+--- 交互反馈的初始样式。
+---@class ButtonFxStyles
+---@field click_sound? ButtonClickSound # 按下时播放的音效或回调
+---@field hover? ButtonHoverStyle # 悬浮反馈样式
+---@field hover_scale? number # 悬浮描边的外扩倍率
+---@field press? ButtonPressStyle|ButtonPressOptions # 按压反馈模式与动画选项
+---@field targets? (integer|ButtonScaleTarget|ButtonFrameEntry)[] # 随按压动画缩放的帧或渲染目标
+--- 带帧句柄的缩放绑定项。
+---@class ButtonFrameEntry: ButtonFrameBindOptions
+---@field frame integer # 借用的原生帧句柄
+
+--- 在宿主根帧上安装反馈时的选项。
+---@class ButtonFxOptions: ButtonFxStyles
+---@field root integer # 组件根帧句柄
+---@field hit_frame? integer # 承接指针事件的命中帧
+---@field width number # 原生画布宽度
+---@field height number # 原生画布高度
+---@field enabled? boolean # 是否接受输入
+---@field on_click? fun() # 按下按钮时的回调
+---@field on_enter? fun() # 指针进入回调
+---@field on_leave? fun() # 指针离开回调
+---@field on_down? fun() # 指针按下回调
+---@field on_up? fun() # 指针释放回调
+
+--- 管理本地交互反馈、订阅和补间的实例。
+---@class ButtonFx
+---@field set_click_sound fun(self:self,choice:ButtonClickSound):self # 设置按下音效
+---@field set_hover_style fun(self:self,style:ButtonHoverStyle):self # 切换悬浮样式
+---@field set_press_style fun(self:self,style:ButtonPressStyle|ButtonPressOptions):self # 切换按压动画
+---@field bind_frame fun(self:self,frame:integer,opts?:ButtonFrameBindOptions):self # 加入随按压缩放的借用帧
+---@field bind_target fun(self:self,target:ButtonScaleTarget):self # 登记随按压缩放的回调或控件
+---@field bind_frames fun(self:self,frames:integer[]):self # 批量绑定借用帧
+---@field unbind_frame fun(self:self,frame:integer):self # 解除帧绑定
+---@field unbind_target fun(self:self,target:ButtonScaleTarget):self # 解除缩放目标绑定
+---@field handle_event fun(self:self,event:string):self # 处理宿主转发的本地输入事件
+---@field set_enabled fun(self:self,enabled:boolean):self # 启用或禁用交互
+---@field set_size fun(self:self,width:number,height:number):self # 更新组件宽高
+---@field destroy fun(self:self):self # 解绑监听并释放自有资源
+---@field current_scale number # 按压动画当前倍率
+---@field hover ButtonHoverStyle # 悬浮反馈样式
+---@field press ButtonPressStyle # 按压反馈模式与动画选项
+
+--- 自适应控件借用的帧与输入服务。
+---@class AdaptiveHost: ButtonFxHost
+---@field listen_edit? fun(frame: integer, callback: fun(event: 'focus'|'change'|'blur'|'end_edit')): fun() # 订阅输入框文本及焦点变化并返回解绑函数
+---@field scale_x? number # 原生画布横向修正系数
+---@field font? string # 字体资源路径
+---@field listen_window? fun(callback: fun(event: 'move'|'down'|'up'|'blur'|'end_edit'|'wheel', delta?: number): boolean?): fun() # 本地窗口事件；wheel 传入原生增量（120 为一格），返回 true 表示消费，Esc / Enter 分发 end_edit
+---@field outline? fun(label: integer): fun() # 安装文字描边并返回释放函数
+
+--- 自适应控件共有的布局与生命周期接口。
+---@class AdaptiveControl
+---@field set_scale_x fun(self: self, scale_x: number): self # 按视口比例刷新横向布局
+---@field root integer # 组件根帧句柄
+---@field width number # 原生画布宽度
+---@field height number # 原生画布高度
+---@field destroyed boolean? # 是否已进入销毁流程
+---@field set_point fun(self: self, anchor: integer, relative: integer, relative_anchor: integer, x?: number, y?: number): self # 相对指定帧定位
+---@field show fun(self: self, visible: boolean): self # 设置组件可见性
+---@field destroy fun(self: self) # 解绑监听并释放自有资源
+
+--- 具有内容区的容器。
+---@class AdaptiveContainer: AdaptiveControl
+---@field content integer # 承载业务子控件的内容帧
+---@field content_width number # 内容区可用宽度
+---@field content_height number # 内容区可用高度
+---@field set_size fun(self: self, width: number, height: number): self # 更新组件宽高
+
+--- 独立面板使用原生坐标，左下为原点。相对非屏幕框架定位时，position 返回当前左下坐标。
+---@class AdaptivePanelDragOptions
+---@field position? fun(panel: AdaptivePanel): number, number # 定位锚点或位置提供者
+---@field x? number # 横向画布坐标
+---@field y? number # 纵向画布坐标
+---@field threshold? number # 开始拖动的移动距离阈值
+---@field bounds? {min_x:number, max_x:number, min_y:number, max_y:number} # 允许拖动的坐标范围
+
+--- 带标题及内容区的面板。
+---@class AdaptivePanel: AdaptiveContainer
+---@field set_draggable fun(self: self, enabled: boolean, options?: AdaptivePanelDragOptions): self # 配置面板拖动
+---@field set_title fun(self: self, value: string): self # 更新面板标题
+---@field set_title_art fun(self: self, path: string?, aspect: number, height: number): self # 使用贴图标题
+---@field set_close_visible fun(self: self, visible: boolean): self # 切换关闭按钮显隐
+---@field set_large_title fun(self: self, large: boolean): self # 切换大标题布局
+---@field on_close? fun(panel: AdaptivePanel) # 请求关闭面板时的回调
+
+--- 可承载业务子帧的内嵌面板。
+---@class AdaptiveInset: AdaptiveContainer
+
+--- 带三切片与按压反馈的按钮。
+---@class AdaptiveButton: AdaptiveControl
+---@field set_click_sound fun(self:self,choice:ButtonClickSound):self # 设置按下音效
+---@field set_hover_style fun(self:self,style:ButtonHoverStyle):self # 切换悬浮样式
+---@field set_press_style fun(self:self,style:ButtonPressStyle|ButtonPressOptions):self # 切换按压动画
+---@field bind_press_frame fun(self:self,frame:integer,opts?:ButtonFrameBindOptions):self # 将借用帧纳入按压动画
+---@field bind_press_target fun(self:self,target:ButtonScaleTarget):self # 将复合控件纳入按压动画
+---@field tiles integer[] # 按布局位置索引的切片帧
+---@field enabled boolean # 是否接受输入
+---@field appearance string # 当前皮肤外观状态
+---@field set_text fun(self: self, caption: string): self # 更新文字
+---@field set_width fun(self: self, width: number): self # 设置控件宽度
+---@field paint fun(self: self, state: AdaptiveButtonState) # 按状态更新皮肤贴图
+---@field set_size fun(self: self, width: number, height: number): self # 更新组件宽高
+---@field set_enabled fun(self: self, enabled: boolean): self # 启用或禁用交互
+---@field set_icon fun(self: self, path: string?): self # 替换或清空图标
+---@field on_click? fun(button: AdaptiveButton) # 按下按钮时的回调
+
+--- 可勾选的本地控件。
+---@class AdaptiveCheckbox: AdaptiveControl
+---@field label integer # 文字帧句柄
+---@field mark integer # 勾选状态贴图帧
+---@field checked boolean # 是否勾选
+---@field enabled boolean # 是否接受输入
+---@field set_width fun(self: self, width: number): self # 设置控件宽度
+---@field set_text fun(self: self, caption: string): self # 更新文字
+---@field set_checked fun(self: self, checked: boolean): self # 设置勾选状态
+---@field set_enabled fun(self: self, enabled: boolean): self # 启用或禁用交互
+---@field set_state fun(self: self, checked: boolean, enabled: boolean): self # 刷新组件状态与外观
+---@field on_change? fun(box: AdaptiveCheckbox) # 值变化后通知宿主
+
+--- 按比例填充的进度条。
+---@class AdaptiveProgress: AdaptiveControl
+---@field fill integer # 进度填充帧
+---@field maximum number # 取值上界
+---@field value number # 当前值
+---@field set_value fun(self: self, value: number, maximum: number): self # 设置当前值
+---@field set_size fun(self: self, width: number, height: number): self # 更新组件宽高
+
+--- 固定边角的九切片背景。
+---@class AdaptiveNineSlice: AdaptiveControl
+---@field tiles table<integer, integer> # 按布局位置索引的切片帧
+---@field resize fun(self: self, width: number, height: number): self # 刷新切片几何尺寸
+---@field set_prefix fun(self: self, prefix: string): self # 更新切片贴图前缀
+---@field set_size fun(self: self, width: number, height: number): self # 更新组件宽高
+
+--- 在指定父帧下创建独立控件的工厂。
+---@class AdaptiveFactory
+---@field state_outline fun(parent: integer, width: number, height: number): AdaptiveStateOutline # 在父帧下创建状态描边
+---@field scrollbar fun(parent: integer, vertical: boolean, length: number, options?: AdaptiveScrollOptions): AdaptiveScrollbar # 在父帧下创建滚动条
+---@field editbox fun(parent: integer, hint: string, width: number, height: number): AdaptiveEditBox # 在父帧下创建输入框
+---@field tab_button fun(parent: integer, caption: string, width: number, height: number, side: string?, opts?: ButtonFxStyles): AdaptiveTabButton # 在父帧下创建页签按钮
+---@field panel fun(parent: integer, caption: string, width: number, height: number): AdaptivePanel # 在父帧下创建面板
+---@field inset fun(parent: integer, width: number, height: number): AdaptiveInset # 在父帧下创建内嵌容器
+---@field button fun(parent: integer, caption: string, width: number, height_or_opts?: number|ButtonFxStyles, opts?: ButtonFxStyles): AdaptiveButton # 在父帧下创建按钮
+---@field checkbox fun(parent: integer, caption: string, width: number): AdaptiveCheckbox # 在父帧下创建复选框
+---@field progress fun(parent: integer, width: number, height: number): AdaptiveProgress # 在父帧下创建进度条
+---@field nine_slice fun(parent: integer, prefix: string, corner: number, center: boolean, width: number, height: number): AdaptiveNineSlice # 在父帧下创建九切片
+
+---@alias AdaptiveButtonState 'idle'|'hover'|'pressed'|'disabled'
+
+--- 借用外部背景，只持有装饰和标题定位框。
+---@class AdaptivePanelSkin
+---@field width number # 钳制后的实际布局宽度
+---@field height number # 钳制后的实际布局高度
+---@field left integer # 标题左侧装饰帧
+---@field right integer # 标题右侧装饰帧
+---@field set_scale_x fun(self: self, scale_x: number): self # 按视口比例刷新横向布局
+---@field set_size fun(self: self, width: number, height: number): self # 更新组件宽高
+---@field set_title fun(self: self, caption: string): self # 更新面板标题
+---@field set_title_art fun(self: self, path: string?, aspect: number, height: number): self # 使用贴图标题
+---@field set_large_title fun(self: self, enabled: boolean): self # 切换大标题布局
+---@field destroy fun(self: self) # 解绑监听并释放自有资源
+
+---@alias AdaptiveOutline fun(label: integer): fun()
+
+--- 创建附着皮肤的入口。
+---@class AdaptiveSkins
+---@field state_outline fun(api: table, root: integer, width: number, height: number, scale_x?: number): AdaptiveStateOutline # 向宿主根帧附着状态描边皮肤
+---@field scrollbar fun(api: table, root: integer, vertical: boolean, length: number, scale_x?: number): AdaptiveScrollbar # 向宿主根帧附着滚动条皮肤
+---@field editbox fun(api: table, root: integer, hint: string, width: number, height: number, scale_x?: number): AdaptiveEditBox # 向宿主根帧附着输入框皮肤
+---@field tab_button fun(api: table, root: integer, caption: string, width: number, height: number, side: string?, scale_x?: number, opts?: ButtonFxStyles, host?: ButtonFxHost): AdaptiveTabButton # 向宿主根帧附着页签按钮皮肤
+---@field three_slice fun(api: table, root: integer, width: number, height: number, scale_x?: number): AdaptiveThreeSlice # 向宿主根帧附着三切片皮肤
+---@field nine_slice fun(api: table, root: integer, prefix: string, corner: number, center: boolean, width: number, height: number, scale_x?: number): AdaptiveNineSlice # 向宿主根帧附着九切片皮肤
+---@field button fun(api: table, root: integer, caption: string, width: number, height: number, scale_x?: number, opts?: ButtonFxStyles, host?: ButtonFxHost): AdaptiveButton # 向宿主根帧附着按钮皮肤
+---@field checkbox fun(api: table, root: integer, caption: string, width: number, scale_x?: number): AdaptiveCheckbox # 向宿主根帧附着复选框皮肤
+---@field progress fun(api: table, root: integer, width: number, height: number, outline?: AdaptiveOutline, scale_x?: number): AdaptiveProgress # 向宿主根帧附着进度条皮肤
+---@field panel fun(api: table, root: integer, caption: string, width: number, height: number, scale_x?: number): AdaptivePanelSkin # 向宿主根帧附着面板皮肤
+
+--- 固定端帽的三切片皮肤。
+---@class AdaptiveThreeSlice
+---@field width number # 钳制后的实际布局宽度
+---@field height number # 钳制后的实际布局高度
+---@field tiles integer[] # 按布局位置索引的切片帧
+---@field set_scale_x fun(self: self, scale_x: number): self # 按视口比例刷新横向布局
+---@field set_size fun(self: AdaptiveThreeSlice, width: number, height: number) # 更新组件宽高
+---@field set_state fun(self: AdaptiveThreeSlice, state: AdaptiveButtonState) # 刷新组件状态与外观
+---@field destroy fun(self: AdaptiveThreeSlice) # 解绑监听并释放自有资源
+
+--- 带选中指示的页签按钮。
+---@class AdaptiveTabButton: AdaptiveButton
+---@field selected boolean # 是否选中当前页签
+---@field set_selected fun(self: self, selected: boolean): self # 更新选中状态
+---@field set_indicator_side fun(self: self, side: string): self # 选择页签指示条方向
+
+--- 随选中或悬浮状态变化的描边。
+---@class AdaptiveStateOutline: AdaptiveControl
+---@field set_size fun(self: self, width: number, height: number): self # 更新组件宽高
+---@field set_state fun(self: self, state: 'idle'|'hover'|'selected'): self # 刷新组件状态与外观
+
+--- 显示文本及焦点的编辑框。
+---@class AdaptiveEditBox: AdaptiveControl
+---@field input? integer # 独立输入框持有原生 EDITBOX
+---@field update_focus fun(self: self, focused: boolean) # 同步宿主焦点到皮肤
+---@field update_text fun(self: self, value: string) # 同步宿主文本到占位提示
+---@field focus_hit? integer # 接收聚焦点击的命中帧
+---@field hint integer # 空值提示文字帧
+---@field line integer # 编辑焦点指示线
+---@field focused boolean # 是否持有编辑焦点
+---@field value string # 当前值
+---@field set_size fun(self: self, width: number, height: number): self # 更新组件宽高
+---@field set_text fun(self: self, value: string): self # 更新文字
+---@field get_text fun(self: self): string # 读取当前编辑文本
+---@field set_focus fun(self: self, focused: boolean): self # 设置编辑焦点
+---@field on_change? fun(self: self, value: string) # 值变化后通知宿主
+---@field on_focus? fun(self: self, focused: boolean) # 焦点变化回调
+
+--- 轨道定位、临界阻尼响应及滚轮步长与命中区配置。
+---@class AdaptiveScrollOptions
+---@field smooth? boolean # 默认启用，有宿主时钟时缓动
+---@field smooth_time? number # 正数，默认 0.11 秒
+---@field wheel_step? number # 每格非负业务值，默认 0.1
+---@field wheel_region? fun(scroll: AdaptiveScrollbar): number, number, number, number # 附加命中区的原生左下角与宽高
+---@field position? fun(scroll: AdaptiveScrollbar): number, number # 以游戏画布表示的滚动条左下角
+
+--- 本地滚动条：拖动即时跟手，轨道点击与滚轮可借用时钟平滑定位。
+---@class AdaptiveScrollbar: AdaptiveControl
+---@field smooth boolean # 默认启用，有宿主时钟时缓动
+---@field smooth_time number # 正数，默认 0.11 秒
+---@field wheel_step number # 每格非负业务值，默认 0.1
+---@field wheel_region? fun(scroll: AdaptiveScrollbar): number, number, number, number # 附加命中区的原生左下角与宽高
+---@field target_value number # 逻辑目标
+---@field target_ratio number # 逻辑目标比例
+---@field velocity number # 当前速度，业务单位每秒
+---@field anim_task? AnimTask # 本地时钟任务，休眠时为空
+---@field scroll_to fun(self: self, value: number): self # 滚动到目标
+---@field scroll_to_ratio fun(self: self, ratio: number): self # 滚动到比例
+---@field scroll_by fun(self: self, delta: number): self # 在逻辑目标上叠加
+---@field wheel fun(self: self, steps: number): self # 格数可带小数，正值向最小端，负值向最大端
+---@field set_wheel_step fun(self: self, step: number): self # 设置每格非负业务值
+---@field set_smooth fun(self: self, enabled: boolean, smooth_time?: number): self # 切换缓动，时间单位秒
+---@field stop_animation fun(self: self): self # 停在当前显示值并注销任务
+---@field rail integer # 滚动轨道帧
+---@field thumb integer # 滚动滑块帧
+---@field hit_frame? integer # 承接指针事件的命中帧
+---@field vertical boolean # 是否沿纵轴滚动
+---@field minimum number # 取值下界
+---@field maximum number # 取值上界
+---@field thumb_ratio number # 滑块长度占轨道的比例
+---@field thumb_length number # 滑块沿轨道方向的长度
+---@field travel number # 滑块可移动距离
+---@field set_thumb_ratio fun(self: self, fraction: number): self # 设置滑块长度比例
+---@field set_size fun(self: self, width: number, height: number): self # 更新组件宽高
+---@field value number # 当前值
+---@field ratio number # 当前值在范围内的比例
+---@field set_value fun(self: self, value: number): self # 设置当前值
+---@field set_range fun(self: self, minimum: number, maximum: number): self # 设置滚动范围
+---@field set_ratio fun(self: self, ratio: number): self # 按比例更新当前值
+---@field on_change? fun(self: self, value: number, ratio: number) # 值变化后通知宿主
+
+--- 同步采样周期及比对窗口配置。
+---@class OosProbeOptions
+---@field mode? 'classic'|'fine' # 运行模式
+---@field sample_ms? integer # 同步采样周期（毫秒）
+---@field check_interval? integer # 相邻检查点之间的采样次数
+---@field send_each_sample? boolean # 是否在每次采样后发送
+---@field check_delay_ms? integer # 检查点到比对的延迟毫秒数
+
+--- 同轮在线玩家的采样比对结果。
+---@class OosProbeInfo
+---@field player integer # 从零开始的玩家槽位
+---@field seq integer # 递增的同步采样序号
+---@field value integer # 该玩家本轮的采样整数
+---@field same integer # 与该玩家采样相同的其他玩家数
+---@field diff integer # 与该玩家采样不同的其他玩家数
+---@field total integer # 本轮已收到包的人数，包含自身
+
+--- 宿主提供的同步任务取消令牌。
+---@class OosProbeToken
+---@field remove? fun(self:OosProbeToken) # 撤销调度令牌
+---@field cancel? fun(self:OosProbeToken) # 撤销同步任务
+
+--- OOS 探针借用的同步与诊断服务。
+---@class OosProbeHost
+---@field assert_sync fun() # 校验调用位于同步域
+---@field loop fun(ms:integer, fn:fun()):OosProbeToken # 登记可撤销的同步循环任务
+---@field wait fun(ms:integer, fn:fun()):OosProbeToken # 登记可撤销的同步延迟任务
+---@field sample fun():integer # 执行一次同步采样
+---@field send fun(seq:integer,value:integer):boolean,string? # 发送序号与采样值并返回排队结果
+---@field players fun():integer[] # 固定顺序的在线真人，编号从零开始
+---@field on_oos fun(info:OosProbeInfo) # 发现少数派采样时的告警回调
+---@field on_missing? fun(info:{player:integer,seq:integer}) # 本轮窗口缺包诊断回调
+---@field log? fun(msg:string) # 写入本地诊断日志
+
+--- 图标单个文字槽的布局和字体。
+---@class IconLabelStyle
+---@field position? string|{point:integer,relative_point:integer,offset_x?:number,offset_y?:number} # 定位锚点或位置提供者
+---@field backdrop? string # 标签底框样式或自定义贴图路径
+---@field font? string # 字体资源路径
+---@field size? number # 字号
+---@field padding_x? number # 左右内边距
+---@field padding_y? number # 上下内边距
+---@field offset_x? number # 横向锚点偏移
+---@field offset_y? number # 纵向锚点偏移
+---@field min_width? number # 标签原生最小宽度
+---@field color? integer # 文字颜色（ARGB）
+
+--- 独立或附着图标的初始配置。
+---@class InnerIconOptions: ButtonFxStyles
+---@field size? number # 独立图标边长，使用原生纵向单位；附着图标由宿主设置正方形根帧
+---@field texture? string # 主图贴图路径
+---@field font? string # 字体资源路径
+---@field label_size? number # 标签默认字号
+---@field scale_x? number # 原生画布横向修正系数
+---@field enabled? boolean # 是否接受输入
+
+--- 图标借用的本地宿主服务。
+---@class InnerIconHost: ButtonFxHost
+---@field font? string # 默认字体路径
+---@field label_size? number # 标签默认字号
+---@field scale_x? number # 原生 UI 横向坐标修正系数
+---@field set_font? fun(frame:integer,font:string,size:number) # 向文字帧应用字体与字号
+
+--- 可控制生命周期的本地动画任务。
+---@class AnimTask
+---@field cancel fun(self:AnimTask) # 取消任务，终止后续更新
+---@field pause fun(self:AnimTask) # 暂停并保留当前进度
+---@field resume fun(self:AnimTask) # 恢复已暂停的任务
+---@field is_active fun(self:AnimTask):boolean # 任务仍登记且未暂停时返回 true
+
+--- 序列帧播放所需的本地宿主。
+---@class AnimHost
+---@field api table # 宿主提供的本地原生帧接口
+---@field clock AnimClock # 驱动播放的本地动画时钟
+---@field scale_x? number # 原生 UI 横向坐标修正系数
+
+--- 一组连续编号的 BLP 贴图及其布局与时序。
+---@class SequenceSpec
+---@field path string # 贴图路径前缀，后接十进制帧号与 .blp
+---@field max_frame integer # 末帧编号，包含该帧
+---@field start_frame? integer # 首帧编号，默认 0
+---@field interval? number # 每帧停留秒数，优先于 gap
+---@field gap? integer # 以 0.02 秒计的每帧间隔，默认 1
+---@field scale? number # 相对基准尺寸的缩放倍数
+---@field offset_x? number # 横向中心偏移，应用时乘横向修正系数
+---@field offset_y? number # 纵向中心偏移
+
+--- 按需导入的图库预设。
+---@class GrowPreset: SequenceSpec
+---@field id integer # 从 1 开始的目录行号
+---@field key string # 稳定的资源键
+---@field category string # 目录类别 grow 或 gif
+---@field name string # 用于展示的中文名称
+---@field default_loop boolean # 目录建议的循环设置，grow 类别为 true
+
+--- 借用目标帧播放时的选项。
+---@class SequenceOptions
+---@field on_stop? fun() # 仍登记时随时钟停机执行的清理回调
+---@field loop? boolean # 默认循环；false 表示只播一次
+---@field on_frame? fun(index:integer) # 每次实际绘制后接收绘制的帧号
+---@field on_complete? fun() # 自然播放完毕后调用
+
+--- 带当前帧查询的播放句柄。
+---@class SequenceTask: AnimTask
+---@field stop fun(self:SequenceTask) # 停止播放，与 cancel 等价
+---@field frame_index fun(self:SequenceTask):integer # 读取当前逻辑帧号
+
+--- 通用补间的时间与回调配置。
+---@class TweenOptions
+---@field duration number # 单程播放时长（秒），须大于零
+---@field delay? number # 开始播放前等待的秒数
+---@field ease? string|fun(t:number):number # 内置曲线名称或自定义缓动函数，默认线性
+---@field loop? boolean # true 表示循环；默认完成一个周期后结束
+---@field yoyo? boolean # 正向行程结束后反向返回起点
+---@field on_update fun(progress:number,eased:number) # 接收本步原始进度和曲线取值
+---@field on_complete? fun() # 自然播放完毕后调用
+
+--- 本地关闭栈的输入策略。
+---@class EscStackOptions
+---@field esc_key? integer # 用于关闭面板的按键码，默认 0x1B
+---@field can_handle? fun():boolean # 返回 true 才允许派发该按键
+
+--- 单次关闭回调的登记选项。
+---@class EscStackEntryOptions
+---@field key? string # 去重键，重复登记时替换旧条目
+
+--- 图标流光的播放与布局覆盖项。
+---@class IconGrowOptions: SequenceOptions
+---@field clock? AnimClock # 替代图标宿主的时钟
+---@field level? integer # 流光层级，默认 2，介于阴影与标签之间
+---@field scale? number # 相对图标根帧尺寸的缩放
+---@field offset_x? number # 额外横向偏移
+---@field offset_y? number # 额外纵向偏移
+
+--- 一次性特效的自有帧布局与生命周期回调。
+---@class AnimGifOptions
+---@field parent? integer # 新建帧的父帧，默认游戏 UI 根帧
+---@field level? integer # 自定义绘制层级
+---@field scale? number # 相对基准尺寸的缩放
+---@field base_width? number # 缩放前宽度，默认 0.035
+---@field base_height? number # 缩放前高度，默认 0.035
+---@field width? number # 直接指定最终宽度
+---@field height? number # 直接指定最终高度
+---@field offset_x? number # 叠加到预设的横向偏移
+---@field offset_y? number # 叠加到预设的纵向偏移
+---@field on_frame? fun(index:integer) # 每次实际绘制后的回调
+---@field on_complete? fun() # 自然播完并销毁覆盖帧后调用
+
+--- 帧属性补间可选的时间曲线与通知。
+---@class FrameTweenOptions
+---@field delay? number # 延迟秒数，正值使目标帧保持原状直至开始
+---@field ease? string|fun(t:number):number # 内置曲线名或自定义函数
+---@field loop? boolean # 是否重复整个周期
+---@field yoyo? boolean # 是否在每次正向行程后返回起点
+---@field on_update? fun(progress:number,eased:number) # 帧属性写入后的通知
+---@field on_complete? fun() # 非循环补间自然完成时调用
+---@field hide_on_zero? boolean # 透明度补间按当前透明度切换显隐
+
+--- 移动补间的锚点与原生 UI 坐标。
+---@class FrameMoveOptions: FrameTweenOptions
+---@field duration number # 单程时长（秒）
+---@field from_x number # 起点横坐标或横向偏移
+---@field from_y number # 起点纵坐标或纵向偏移
+---@field to_x number # 终点横坐标或横向偏移
+---@field to_y number # 终点纵坐标或纵向偏移
+---@field point? integer # 目标帧锚点，默认中心
+---@field relative? integer # 参照帧，省略时使用绝对坐标
+---@field anchor? integer # 参照帧锚点，默认中心
+
+--- 同步总线和本机渲染服务，由地图负责生命周期。
+---@class DialogHost: AdaptiveHost
+---@field assert_sync fun() # 拒绝从本地输入回调直接修改同步状态
+---@field is_local_player fun(owner:integer):boolean # 判断当前客户端是否为所属玩家
+---@field send fun(payload:string) # 本地发往同步总线
+---@field clock AnimClock # 宿主步进的本地动画时钟
+---@field listen fun(handle:integer, callback:fun(event:string)):fun() # 订阅本地命中事件并返回解绑函数
+---@field esc_stack? EscStack # 借用的本地 Esc 栈
+
+--- 可选业务条目，value 原样传给同步回调。
+---@class DialogItem
+---@field text string # 支持颜色码的按钮文字
+---@field disabled? boolean # 停用该项并拒绝其同步点击
+---@field value? unknown # 同步业务值
+
+--- 全端一致的会话创建配置。
+---@class DialogOptions
+---@field owner integer # 同步选项所属的玩家编号
+---@field title? string # 支持换行和颜色码的标题
+---@field title_lines? integer # 标题区域最少行数
+---@field width? number # 宽屏校正前的设计宽度
+---@field items? (string|DialogItem)[] # 静态选项数组
+---@field count? integer # 动态数据源或当前会话的选项总数
+---@field render_item? fun(dlg:Dialog,index:integer):string,boolean? # 纯函数，两域均可调用
+---@field on_click? fun(dlg:Dialog,index:integer,item:DialogItem) # 同步回调
+---@field on_enter? fun(dlg:Dialog,index:integer,frame:integer,item:DialogItem) # 本地回调
+---@field on_leave? fun(dlg:Dialog,index:integer,frame:integer,item:DialogItem) # 本地回调，frame 仍有效
+---@field on_cancel? fun(dlg:Dialog) # 同步收包验证并隐藏后调用
+---@field auto_hide? boolean # 有效选择后自动隐藏，默认开启
+---@field show_index? boolean # 显示页内编号
+---@field draggable? boolean # 允许从背景拖动，默认开启，需要 listen_window
+---@field cancelable? boolean # 允许关闭按钮或 Esc 取消
+
+--- 管理一条独立消息通道上的同步会话。
+---@class DialogManager
+---@field create fun(self:self, opts:DialogOptions):Dialog # 创建会话，等待显式显示
+---@field open fun(self:self, opts:DialogOptions):Dialog # 创建并显示会话
+---@field receive fun(self:self, sender:integer, payload:string):boolean # 同步接收引擎提供的发送者与消息
+---@field destroy fun(self:self) # 解除登记并释放拥有的资源
+
+--- 同步业务会话，所有者视图中的页号和拖动位置均为本地状态。
+---@class Dialog
+---@field host DialogHost # 借用的宿主服务
+---@field view? table # 仅所有者本机持有，不能用于玩法判断
+---@field epoch integer # 显示及列表更新代次
+---@field items? DialogItem[] # 已规范化的静态选项
+---@field render_item? fun(dlg:Dialog,index:integer):string,boolean? # 动态数据源
+---@field width number # 设计宽度
+---@field title string # 当前标题
+---@field title_lines integer # 标题最少行数
+---@field cancelable boolean # 允许同步取消
+---@field show_index boolean # 显示页内编号
+---@field draggable boolean # 允许本机拖动
+---@field drag_options? DialogDragOptions # 本地起拖阈值和边界配置
+---@field point? number[] # 同步配置的锚点、绝对横坐标和纵坐标
+---@field on_enter? fun(dlg:Dialog,index:integer,frame:integer,item:DialogItem) # 所有者本机进入
+---@field on_leave? fun(dlg:Dialog,index:integer,frame:integer,item:DialogItem) # 所有者本机离开
+---@field on_click? fun(dlg:Dialog,index:integer,item:DialogItem) # 同步选择
+---@field on_cancel? fun(dlg:Dialog) # 同步取消
+---@field auto_hide boolean # 有效选择后隐藏
+---@field session_id integer # 当前管理器内永久不复用的编号
+---@field owner integer # 同步选项所属的玩家编号
+---@field destroyed boolean # 已撤销登记
+---@field visible boolean # 同步显示状态
+---@field count integer # 动态数据源或当前会话的选项总数
+---@field show fun(self:self):self # 开启新显示代次并重置本机位置
+---@field hide fun(self:self):self # 关闭窗口并释放本地资源
+---@field refresh fun(self:self):self # 就地刷新当前页
+---@field destroy fun(self:self):self # 解除登记并释放拥有的资源
+---@field set_title fun(self:self,title:string):self # 设置标题文字
+---@field set_title_lines fun(self:self,lines:integer):self # 设置预留标题行数
+---@field set_width fun(self:self,width:number):self # 设置设计宽度
+---@field set_abs_point fun(self:self,anchor:integer,x:number,y:number):self # 设置屏幕绝对坐标并清除拖动位置
+---@field clear_abs_point fun(self:self):self # 恢复默认居中偏上位置
+---@field set_auto_hide fun(self:self,enabled:boolean):self # 设置选择后隐藏策略
+---@field set_items fun(self:self,items:(string|DialogItem)[]):self # 替换选项并回到第一页
+---@field set_page fun(self:self,page:integer):self # 仅更新所有者本地页
+---@field set_draggable fun(self:self,enabled:boolean,options?:DialogDragOptions):self # 启停本地拖动并配置边界
+
+--- 拖动在原生画布上计算，边界使用窗口左下角坐标。
+---@class DialogDragOptions
+---@field threshold? number # 起拖距离
+---@field bounds? {min_x:number,max_x:number,min_y:number,max_y:number} # 左下角允许范围
+---@field position? fun(dlg:Dialog):number,number # 提供起拖时左下坐标
+
+--- 音频服务由地图注入，原生句柄在同步域创建和销毁。
+---@class AudioHost # 地图音频宿主
+---@field j table # 原生声音和镜头接口
+---@field assert_sync fun() # 拒绝在本地域分配或回收句柄
+---@field is_local_player fun(player:integer):boolean # 查询指定玩家是否属于本机
+---@field get_camera_xy? fun():number,number # 借用本地镜头中心，默认读取原生镜头
+---@field pool_size? integer # 每个三维资源路径的并发槽数，默认 20
+
+--- 目录条目与地图自定义声音共用的配置。
+---@class AudioSpec # 单个音效的元数据
+---@field path string # 地图 MPQ 或游戏内置资源路径
+---@field name? string # 中文名称
+---@field category? string # 本地静音类别，登记时默认 system
+---@field builtin? boolean # 是否由原版游戏提供资源
+---@field duration? integer # 毫秒；省略或零时采用原生资源时长
+---@field volume? integer # 默认音量，范围 0 至 127
+---@field channel? integer # 原生声音通道，默认 0
+---@field eax? string # 创建声音时的环境预设
+
+--- 一次定位播放的参数；需要各端相同。
+---@class AudioXYOptions # 三维发声参数
+---@field z? number # 发声高度，默认 0
+---@field category? string # 本次静音类别
+---@field volume? integer # 本次播放音量
+---@field min_distance? number # 开始衰减距离，默认 1000
+---@field max_distance? number # 最大衰减距离，默认 3000
+---@field cutoff? number # 截止距离，默认 6000
+
+--- 管理器拥有其预建声音和环形池，静音偏好仅保存在本机。
+---@class AudioManager # 声音生命周期与播放入口
+---@field define fun(self:self,key:string,spec:AudioSpec) # 同步登记地图专属声音
+---@field prepare fun(self:self,keys:string|string[]) # 同步预建二维声音
+---@field play fun(self:self,key:string) # 同步触发全端播放
+---@field play_for fun(self:self,key:string,player:integer) # 仅指定玩家本地播放
+---@field play_local fun(self:self,key:string) # 本地播放已准备的句柄
+---@field play_camera fun(self:self,key:string,x:number,y:number,radius?:number) # 镜头范围内播放二维声音
+---@field play_xy fun(self:self,key_or_path:string,x:number,y:number,opts?:AudioXYOptions) # 同步轮转路径独立的三维池
+---@field set_muted fun(self:self,category:string,muted:boolean) # 更新本地分类或全局开关
+---@field is_muted fun(self:self,category:string):boolean # 读取本地有效静音状态
+---@field play_button_sound fun(self:self,choice:string,path?:string) # 本地按钮播放适配器
+---@field dispose fun(self:self) # 同步、幂等回收
+
+---@alias TooltipOwner string|integer|table
+
+--- 绝对坐标使用原生画布；相对定位的 x/gap 为 4:3 基准宽。
+---@class TooltipPlacement
+---@field abs? boolean # 使用原生绝对坐标
+---@field anchor? integer # 自身锚点编号
+---@field target? integer # 借用的参照帧
+---@field target_anchor? integer # 参照帧的锚点编号
+---@field side? 'left'|'right'|'top'|'bottom' # 贴靠参照帧的一侧
+---@field align? 'top'|'center'|'bottom'|'left'|'right' # 沿贴靠边的对齐位置
+---@field x? number # 绝对横坐标或相对横向偏移
+---@field y? number # 绝对纵坐标或相对纵向偏移
+---@field gap? number # 与参照帧的基准间距
+
+--- 一次显示或绑定的默认选项；动态返回的同名字段可覆盖。
+---@class TooltipOptions
+---@field owner? TooltipOwner # bind 的触发源，默认命中帧
+---@field scope? TooltipOwner # 拥有会话的面板或模块，默认 default
+---@field slot? TooltipOwner # 默认取 scope
+---@field context? TooltipOwner # 默认取 scope
+---@field placement? TooltipPlacement # 首张卡的定位，省略时占用原生提示区
+---@field occupies_native? boolean # 自定义定位也占用右下角时设为 true
+---@field direction? 'left'|'right' # 后续卡相对上一张展开的方向
+---@field gap? number # 联排间距
+---@field subtitle? string # 标题下方的辅助文字
+
+--- 自由排版的单块内容，仅使用当前种类需要的字段。
+---@class TooltipBlock
+---@field kind 'header'|'text'|'icon_text'|'divider'|'spacer' # 选择此块的排版形式
+---@field title? string # 头部或单行框的标题
+---@field subtitle? string # 标题下方的辅助文字
+---@field subtitle_icon? string # 副标题行内的图标贴图
+---@field icon? string # 主图标或状态行贴图
+---@field icon_frame_color? integer # 可选头像内棱的 ARGB 品质色
+---@field text? string # 正文或状态行的内容
+---@field color? integer # 文字 ARGB 色值
+---@field size? number # 覆盖原生字号
+---@field minor? boolean # 使用次级分割线透明度
+---@field height? number # 空白块的原生纵向高度
+
+--- 一个槽位内的单卡描述，绑定时也可返回整组。
+---@class TooltipItem
+---@field kind? 'title'|'text'|'card'|'blocks' # 默认 card
+---@field title? string # 头部或单行框的标题
+---@field subtitle? string # 标题下方的辅助文字
+---@field icon? string # 主图标或状态行贴图
+---@field icon_frame_color? integer # 可选头像内棱的 ARGB 品质色
+---@field subtitle_icon? string # 副标题行内的图标贴图
+---@field desc? string # 说明型提示的正文
+---@field body? string # 图文信息卡的正文
+---@field blocks? TooltipBlock[] # 自由组合的顺序块列表
+---@field footer? string # 页脚内容，有值时添加次级分割线
+---@field footer_title? string # 页脚可选的小节标题
+---@field items? TooltipItem[] # bind 可返回整组
+
+--- 图文卡必需标题及正文，可选属性继承单卡描述。
+---@class TooltipCardSpec: TooltipItem
+---@field title string # 头部或单行框的标题
+---@field body string # 图文信息卡的正文
+
+---@alias TooltipProvider TooltipItem|fun(frame:integer):TooltipItem?,TooltipOptions?
+
+--- 提供本地帧、时钟、字体和定位服务，容量限制首次分配后的池高水位。
+---@class TooltipHost: ButtonFxHost
+---@field parent? integer # 借用的父帧，默认游戏 UI
+---@field level? integer # 视图根帧的绘制层级
+---@field font? string # 标题与通用字体路径，默认项目共享雅黑
+---@field body_font? string # 可选正文与副标题字体，默认继承 font
+---@field measure? fun(text_frame:integer):number # 当前字号的原生画布字宽
+---@field scale_x? number # 初始横向缩放比例
+---@field default_point? {anchor:integer,x:number,y:number} # 自定义提示的默认右下锚点
+---@field native_home? {anchor:integer,x:number,y:number} # 原生提示最后一份占用释放后的归位坐标
+---@field capacity? {views?:integer,text?:integer,icon?:integer,divider?:integer,border?:integer} # 默认 4 / 16 / 6 / 4 / 4
+
+--- 本地 Tooltip 会话、帧池和原生避让租约的所有者。
+---@class TooltipManager
+---@field show_title fun(self:self,owner:TooltipOwner,title:string,opts?:TooltipOptions):integer? # 显示紧凑标题并返回令牌
+---@field show_text fun(self:self,owner:TooltipOwner,title:string,desc:string,opts?:TooltipOptions):integer? # 显示标题和说明并返回令牌
+---@field show_card fun(self:self,owner:TooltipOwner,spec:TooltipCardSpec,opts?:TooltipOptions):integer? # 显示图文卡并返回令牌
+---@field show_blocks fun(self:self,owner:TooltipOwner,blocks:TooltipBlock[],opts?:TooltipOptions):integer? # 显示自由排版卡并返回令牌
+---@field show_group fun(self:self,owner:TooltipOwner,items:TooltipItem[],opts?:TooltipOptions):integer? # 显示共享会话的联排卡组
+---@field bind fun(self:self,frame:integer,provider:TooltipProvider,opts?:TooltipOptions):fun() # 绑定命中帧并返回解绑函数
+---@field hide fun(self:self,owner:TooltipOwner,token?:integer) # 收起匹配触发源与可选令牌的会话
+---@field hide_scope fun(self:self,scope:TooltipOwner) # 收起作用域内卡片并释放其租约
+---@field open_scope fun(self:self,scope:TooltipOwner):fun() # 取得本代作用域释放函数
+---@field push_context fun(self:self,name:TooltipOwner):fun() # 压入模态上下文并返回弹出函数
+---@field suppress_native fun(self:self,scope?:TooltipOwner):fun() # 租用原生提示避让并返回释放函数
+---@field clear fun(self:self) # 隐藏全部会话并撤销租约，保留帧池
+---@field set_scale_x fun(self:self,scale_x:number) # 按横向比例重排当前视图
+---@field ex_resize fun(self:self,enabled?:boolean) # 启用或停止窗口比例监听
+---@field destroy fun(self:self) # 解绑输入并释放所有帧与租约

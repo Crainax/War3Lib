@@ -119,13 +119,8 @@ end
 function M.enable() change(0) end
 function M.restore() if game then change(32) end end
 function M.set(frame,path,size)
-    assert(game and frame~=0 and type(path)=='string' and size>0 and size<math.huge)
-    -- Game expects ECX=frame and THREE stack arguments. EDX is unused.
-    -- This luaffi build dereferences pointer cdata when casting to a function.
-    -- Scalar uintptr_t cdata holds the function address without dereferencing code bytes.
-    local address=ffi.cast('uintptr_t',game+0x9CE60)
-    local setter=ffi.cast('void (__fastcall *)(void*,void*,const char*,float,unsigned int)',address)
-    setter(ffi.cast('void*',frame),nil,path,size,0)
+    assert(game, 'Font module not initialized')
+    require('lualib.ui.innerjapi.font_compat').set(frame,path,size)
 end
 local function u32(address) return tonumber(ffi.cast('unsigned int*',address)[0]) end
 function M.measure(frame)

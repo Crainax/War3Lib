@@ -47,3 +47,5 @@ Python/assets/*.png
 
 !/tools/LanTest/Remove-ClosedSingleRuntime.ps1
 !/tools/LanTest/pool/ProjectLogs.ps1
+
+!/tools/font_compat_package.py
