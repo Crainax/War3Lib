@@ -96,7 +96,7 @@ KK 后端配置（上线前按以下配置）：
 //# dependency:resource/ui/image/sign_ydd_4.blp
 
 
-library SevenDaySign requires Tooltip,ToastHint,Music,SyncBus,UIExtendEvent,UIExtendDrag,EscStack,BaseAnim,GrowData {
+library SevenDaySign requires ConversionUtils,TooltipHub,ToastHint,Music,SyncBus,UIExtendEvent,UIExtendDrag,EscStack,BaseAnim,GrowData {
 
     private timer sign7ClaimTimer = null;
     private boolean sign7PendingClaim[];
@@ -354,15 +354,14 @@ library SevenDaySign requires Tooltip,ToastHint,Music,SyncBus,UIExtendEvent,UIEx
         private static uiImage vipGrowImage = 0;
         private static baseanim vipGrowAnim = 0;
 
-        private static tooltip uiTooltipTemp = 0;
         private static integer escStackId = 0;
         private static boolean isOpen = false;
 
-        private static method destroyTooltip() {
-            if (uiTooltipTemp != 0 && uiTooltipTemp.isExist()) {
-                uiTooltipTemp.destroy();
-            }
-            uiTooltipTemp = 0;
+        private static method hideOwnedTooltips() {
+            integer i;
+            for (1 <= i <= SIGN7_PAGE_SIZE) { if (slotBtn[i] != 0) { tipUI.hideByOwner(slotBtn[i].ui); } }
+            if (uiCloseButton != 0) { tipUI.hideByOwner(uiCloseButton.ui); }
+            if (vipIcon != 0) { tipUI.hideByOwner(vipIcon.getClickBtn().ui); }
         }
 
         private static method getUnlockedPage(player p) -> integer {
@@ -428,26 +427,16 @@ library SevenDaySign requires Tooltip,ToastHint,Music,SyncBus,UIExtendEvent,UIEx
             + thistype.sourceLine(sevenDaySignData.isVipMallActive(p), "商城道具:获得该商城道具后激活(成为VIP3会员后领取)");
         }
 
-        private static method showRewardTooltip(player p, integer day) {
+        private static method showRewardTooltip(player p, integer day, integer source) {
             string title;
             string desc;
             boolean claimed;
-            uiText line;
             if (day < 1 || day > sevenDaySignData.getRewardCount()) { return; }
             title = "第" + I2S(day) + "天奖励";
             desc = sevenDaySignData.getRewardTipDesc(day);
             claimed = sevenDaySignData.isClaimed(sevenDaySignData.getClaimedDay(p), day);
-            uiTooltipTemp = tooltip.create()
-                .setFontSize(4)
-                .layoutFlexible(desc)
-                .setAbsPoint(ANCHOR_BOTTOMRIGHT, SIGN7_TOOLTIP_BR_X, SIGN7_TOOLTIP_BR_Y);
-            uiTooltipTemp.getFirstText().setAlign(3);
-            line = uiTooltipTemp.addText(S3(claimed, "|cff00ff00已永久获得以下奖励:|r", "|cff888888签到以领取以下奖励:|r"));
-            line.setAlign(4);
-            line = uiTooltipTemp.setFontSize(7).addText(thistype.activeTitlePrefix(claimed) + title);
-            line.setAlign(4);
-            uiTooltipTemp.setWidth(0.22);
-            line = 0;
+            tipUI.showCard(source,sevenDaySignData.getRewardIcon(day),thistype.activeTitlePrefix(claimed)+title,
+                S3(claimed,"|cff00ff00已永久获得以下奖励:|r","|cff888888签到以领取以下奖励:|r"),desc);
             title = null;
             desc = null;
         }
@@ -484,9 +473,14 @@ library SevenDaySign requires Tooltip,ToastHint,Music,SyncBus,UIExtendEvent,UIEx
                         else { slotName[i].setText(title).show(true); }
                     }
                     if (slotBtn[i] != 0) {
+                        if (tipUI.owns(slotBtn[i].ui)) {
+                            if (uiHashTable(slotBtn[i].ui).eventdata.get() == slotDay) { showRewardTooltip(p,slotDay,slotBtn[i].ui); }
+                            else { tipUI.hideByOwner(slotBtn[i].ui); }
+                        }
                         uiHashTable(slotBtn[i].ui).eventdata.bind(slotDay);
                     }
                 } else {
+                    if (slotBtn[i] != 0) { tipUI.hideByOwner(slotBtn[i].ui); }
                     if (slotIcon[i] != 0) { slotIcon[i].show(false); }
                     if (slotMask[i] != 0) { slotMask[i].show(false); }
                     if (slotCheck[i] != 0) { slotCheck[i].show(false); }
@@ -635,13 +629,12 @@ library SevenDaySign requires Tooltip,ToastHint,Music,SyncBus,UIExtendEvent,UIEx
                 .exRePoint(ANCHOR_TOPRIGHT, uiMain.ui, ANCHOR_TOPRIGHT, SIGN7_CLOSE_OFFSET_X, SIGN7_CLOSE_OFFSET_Y);
             uiCloseButton = uiBtn.create(uiCloseImage.ui)
                 .setAllPoint(uiCloseImage.ui)
-                .onEnter(function() {
-                    destroyTooltip();
-                    uiTooltipTemp = tooltip.create().layoutTitle("关闭界面|cffff9900(快捷键:Esc)|r");
-                    uiTooltipTemp.setPoint(ANCHOR_BOTTOM, uiCloseImage.ui, ANCHOR_TOP, 0, 0.01);
+                .spEnter(function(integer frame) {
+                    tipUI.showTitle(frame,"关闭界面|cffff9900(快捷键:Esc)|r");
+                    tipUI.placeNearFrame(uiCloseImage.ui,true);
                     music[MUSIC_INDEX_BTN_OVER_1].play();
                 })
-                .onLeave(function thistype.destroyTooltip)
+                .spLeave(function(integer frame) { tipUI.hideByOwner(frame); })
                 .onClick(function() {
                     music[MUSIC_INDEX_BTN_CLICK].play();
                     sevenDaySignUI.hide(GetLocalPlayer());
@@ -691,10 +684,9 @@ library SevenDaySign requires Tooltip,ToastHint,Music,SyncBus,UIExtendEvent,UIEx
                     .spEnter(function(integer frame) {
                         integer day;
                         day = uiHashTable(frame).eventdata.get();
-                        destroyTooltip();
-                        thistype.showRewardTooltip(GetLocalPlayer(), day);
+                        thistype.showRewardTooltip(GetLocalPlayer(), day,frame);
                     })
-                    .onLeave(function thistype.destroyTooltip);
+                    .spLeave(function(integer frame) { tipUI.hideByOwner(frame); });
 
                 uiHashTable(slotBtn[i].ui).eventdata.bind(i);
             }
@@ -784,18 +776,14 @@ library SevenDaySign requires Tooltip,ToastHint,Music,SyncBus,UIExtendEvent,UIEx
             vipIcon.show(true);
             vipIcon.getClickBtn()
                 .onMouseWheel(function sevenDaySignUI.onMouseWheel)
-                .onEnter(function() {
+                .spEnter(function(integer frame) {
                     player lp;
                     lp = GetLocalPlayer();
-                    destroyTooltip();
-                    uiTooltipTemp = tooltip.create().layoutTitleDesc(
-                    thistype.vipTooltipTitle(lp),
-                    thistype.vipTooltipDesc(lp));
-                    uiTooltipTemp.setAbsPoint(ANCHOR_BOTTOMRIGHT, SIGN7_TOOLTIP_BR_X, SIGN7_TOOLTIP_BR_Y);
+                    tipUI.showText(frame,thistype.vipTooltipTitle(lp),"",thistype.vipTooltipDesc(lp));
                     music[MUSIC_INDEX_BTN_OVER_1].play();
                     lp = null;
                 })
-                .onLeave(function thistype.destroyTooltip);
+                .spLeave(function(integer frame) { tipUI.hideByOwner(frame); });
 
             sevenDaySignUI.refreshForPlayer(p);
 
@@ -815,7 +803,7 @@ library SevenDaySign requires Tooltip,ToastHint,Music,SyncBus,UIExtendEvent,UIEx
             isOpen = false;
             currentPage = 1;
 
-            destroyTooltip();
+            hideOwnedTooltips();
 
             if (escStackId != 0) {
                 escStack.remove(escStackId);
@@ -855,6 +843,15 @@ library SevenDaySign requires Tooltip,ToastHint,Music,SyncBus,UIExtendEvent,UIEx
             if (bgImage4 != 0) { bgImage4.destroy(); bgImage4 = 0; }
             if (uiMain != 0) { uiMain.destroy(); uiMain = 0; }
         }
+
+        #if CURRENT_BUILD_VERSION == VERSION_UNITTEST
+        public static method testHoverFrame(integer index) -> integer {
+            if (index >= 1 && index <= SIGN7_PAGE_SIZE && slotBtn[index] != 0) { return slotBtn[index].ui; }
+            if (index == 0 && uiCloseButton != 0) { return uiCloseButton.ui; }
+            if (index == -1 && vipIcon != 0) { return vipIcon.getClickBtn().ui; }
+            return 0;
+        }
+        #endif
 
         public static method isShow() -> boolean {
             return isOpen;

@@ -1,31 +1,21 @@
-# Tooltip 使用模式
+# TooltipV2 使用示例
 
-## 1) 固定右下角
+```jass
+// enter：owner取真实图标帧，回调结束前完成定位。
+if (tipUI.begin(owner)) {
+    tipUI.slot(0).layoutCard(art,title,subtitle,body).setFooter(status);
+    tipUI.slot(1).layoutText("附加信息","",details);
+    tipUI.placeNearFrame(owner,false);
+    tipUI.commit();
+}
+// leave：不能hideAll误关另一面板。
+tipUI.hideByOwner(owner);
+```
 
-特点：
-- 大多数 UI tooltip 固定在 `(ANCHOR_BOTTOMRIGHT, 0.786, 0.1675)`。
-- onEnter/show 先销毁旧 tooltip；onLeave/hide destroy + `tooltipStack.clear()`。
+Selector：在实际enter/leave回调内用 `GetSelectIconFrameAsync()`；begin之后、commit之前调用 `PlaceSelectTooltipAsync()`。对话框同步点击后的本地刷新从 `uidialog.getItemFrame(pos)` 重新取当前页帧。HeroSelector回调借用 `heroData.argsFrame`，结束即清零。
 
-可参考的 War3Lib 调用点：
-- `Jass/units/UnitAttrUpdate.j`：单位面板属性提示，使用 `layoutFlexible`。
-- `Jass/ui/composite/checkin/SevenDaySign.j`：签到界面提示，使用 `layoutFlexible` / `layoutTitleDesc`。
-- `Jass/ui/tooltip/Tooltip_Test.j`：独立单测用例，覆盖标题、描述、多行和图标行。
+原生技能短副卡：begin模块owner，slot0.layoutText后setNarrowWidth，placeLeftOfNative，再commit。保留当前悬停原生帧，仅对应leave关闭。自定义技能主卡的额外属性直接并入footer。
 
-## 2) 多 tooltip 向左链式展开
+悬停数据刷新：先确认owns，更新原会话；同owner保留旧前缓冲直到新内容就绪。目标翻页/销毁则清理自己的owner。不要在同步玩法流程创建、销毁或测量本地UI。
 
-约定：
-- 第 1 个 tooltip 固定右下角。
-- 第 2 个 tooltip 锚在第 1 个左边：`ANCHOR_BOTTOMRIGHT -> ANCHOR_BOTTOMLEFT`，偏移 `-0.02, 0`。
-- 第 3 个 tooltip 锚在第 2 个左边，依次类推。
-
-底部锚点选择：
-- `layoutTitleDesc`：用 `.text[2].ui`。
-- `layoutFlexible`：用 `.getFirstText().ui`。
-
-## 3) 独立单测用例
-
-用 `Jass/ui/tooltip/Tooltip_Test.j` 扩展场景：
-- `s1/s2`：创建标题或标题+描述。
-- `s3/s4`：创建 `layoutFlexible` 并追加文本。
-- `s5/s6`：创建/销毁带图标的资源提示。
-- `-width number`：调整当前 tooltip 宽度。
+War3Lib回归：TooltipV2_Test覆盖布局/所有权/池/性能/网格/MetaRow，TooltipHub_Test通过真实组件注册回调覆盖翻页、关闭、乱序leave与层级；TooltipMetrics_Test是实机getter探针。Xlimon业务视觉仍须单独实机验收，编译不等于截图通过。

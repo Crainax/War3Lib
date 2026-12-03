@@ -1,0 +1,59 @@
+# TooltipV2 迁移中的业务接口
+
+本次迁移在两仓主工作树 `feature/tooltip-v2` 完成。旧 `Create*Tooltip` 工厂及旧 Tooltip/Stack 已在源码零引用检查后删除；业务使用下面的借用式填充入口。
+
+## 所有权与提交
+
+```jass
+if (tipUI.begin(owner)) {
+    FillEquitTooltip(tipUI.slot(0),it,0,0,"",true,true,"",footer);
+    // 只有存在套装时才借 slot(1)，避免生成空卡。
+    if (setId > 0) { FillSetTooltip(tipUI.slot(1),p,setId,true,false); }
+    tipUI.commit();
+}
+```
+
+slot 和 Fill 返回值都是借用，不能保存为模块 static tooltip，不能 destroy。离开用当前事件对应的 owner 调用 `tipUI.hideByOwner(owner)`；关闭或翻页遍历自己控件的 owner，不能 hideAll 误关其他面板。
+
+## 新工厂
+
+- `FillAbilityTooltip(tooltipV2 tip, integer abilityID, integer abilityLevel, integer limitLevel, string subtitle, string extraDesc, integer hotkeyID) -> tooltipV2`：图标/等级标题/描述，按物编等级读取蓝耗、冷却、施法距离或影响区域，最多三组 MetaRow。突破与额外说明进入 footer；原 subtitle 有条件说明时在 MetaRow 出现后转 footer，避免丢失。
+- `FillAbilityResearchTooltip(tooltipV2 tip, integer abilityID, string extraDesc) -> tooltipV2`：复用上述图文/元数据，替换成 Researchtip 和不带等级的标题。
+- `FillEquitTooltip(tooltipV2 tip, item it, integer itemTypeId, integer inputLevel, string title, boolean showPrice, boolean showDescription, string priceLine, string footerLine) -> tooltipV2`：品质/类型副标题、主属性正文，背景描述/花费/附加说明放 footer。真实物品传 it，图鉴预览传 null + typeId。
+- `FillSetTooltip(tooltipV2 tip, player p, integer setId, boolean usePlayerState, boolean showUnlockThreshold) -> tooltipV2`：套装图标/标题/总等级/效果，GridBlock 展示散件。虚拟替代散件保留冥渊啼血图标与名称，未拥有散件由 V2 自己管理灰态。
+- `FillLockedChoiceTooltip(tooltipV2 tip, integer slot, string description) -> tooltipV2`：锁定选项文本卡。
+
+## Selector
+
+`GetSelectIconFrameAsync()` 只在 enter/leave/销毁补发 leave 的回调域提供图标 owner。`PlaceSelectTooltipAsync()` 优先图标上方；双卡或上方空间不足时基于整个 Selector 主框左右翻侧、底对齐，再执行屏幕夹紧。两侧均无法容纳标准宽双卡时，若图标上方有空间则回退上方，避免夹紧后盖住选择图标。
+
+纯单卡入口可直接使用 `ShowSelectorAbilityTooltip(abilityID,level,limitLevel,subtitle,footer)` 或 `ShowSelectorEquitTooltip(it)`。其他组合在 begin/commit 之间使用 Fill，并调用 `PlaceSelectTooltipAsync()`。
+
+核心底层为 `tipUI.placeNearFrameInPanel(frame,panel)`；普通图鉴仍用 `tipUI.placeNearFrame(iconFrame,false)` 贴图标侧边。库存回调包含程序化刷新，因此用 `DzFrameGetItemBarButton(itemBtns.getCallbackPos()-1)` 作为 owner，不依赖 Dz 事件上下文。
+
+## 按等级物编查询
+
+`GetAbilityManaCostAtLevel`、`GetAbilityCooldownAtLevel`、`GetAbilityRangeAtLevel` 将请求等级限制到物编 levels，保留有效的零值。正式SLK只有1~4级列，高等级以第4级为默认并合并war3map.w3a的精确等级覆盖；Lua启动时解析一次，查询不分配句柄。距离优先Rng，缺省零时取Area。旧 GetAbilityCool/GetAbilityManaCost 的一级行为保持不变，避免连带改变玩法冷却。
+
+三级物编探针覆盖 Cost={50,0,125}、Cool={8,4,0}、Rng={600,0,900}、Area={0,350,700}；双端实机通过。真实技能、装备/Ctrl、图鉴、Selector与技能商店已有独立视觉证据，见 [业务验收](business-visual-acceptance.md)。普通技能现按用户2026-12-03最新要求使用双新卡（无附加属性时单卡），当前验证与截图见full-migration-acceptance.md。
+
+
+## 独立控件与对话框
+
+- `tipUI.reserveNative(owner)`：仅借用原生Tooltip避让，不分配卡片；用于用户要求保留外观的天赋已学列表等独立控件。关闭仍为hideByOwner，不能clear全局会话。
+- `uidialog.getItemFrame(pos)`：仅本地借用当前页对应按钮，位置不在当前页/实例失效时返回0。同步点击后的本地显示使用这个入口，不能读取旧GetUIDialogFrameAsync上下文。关闭/翻页/刷新先补发带真实按钮帧的leave。
+- `GetMopupIconFrameAsync()`：扫荡图标enter/leave回调内借用；无效数据返回0。
+
+
+## 复杂业务迁移补充
+
+- `FillEquitUpgradeTooltip(tip, item, costText)`：借入卡片，当前属性正文、下级属性和唯一一份背景/价格/花费位于次级页脚，调用者负责begin/commit。
+- `GetAbilityExtraTooltipText(unit, abilityID)`：仅返回当前额外属性、不可删除与借用剩余时间快照，不创建帧或注册计时器。镜像/专用天赋把它放入FillAbilityTooltip的extraDesc；普通英雄技能放入slot1窄卡，与slot0新主卡联排。
+- `heroData.argsFrame`：HeroSelector右侧图标及BP区enter/leave回调内借用，结束即归零。刷新右侧数据与关闭会释放相关帧owner。
+- MetaRow会取代纯文本副标题；有装备品质副标题时用addIconLeft展示价格，避免品质丢失。技能三项MetaRow已满时也用图标行显示升级价格。
+
+## 普通技能双新卡（2026-12-03最新约定）
+
+覆盖AbilityTool已登记英雄技能（ISpellMR、ISpell、额外天赋、绑定技能）；普通技能slot0为带图标/等级/MetaRow的主卡，slot1为可选技能额外属性窄卡。等级优先虚拟等级，否则读取实际单位技能等级。镜像与Intelligent专用天赋仍沿用主卡footer和自动施法卡。
+
+`FillCommandAbilityTooltip(tip,abilityID)` 供单级工具技能保留物编Tip标题和Ubertip正文，不把内部极大施法距离或无意义等级暴露给玩家。宠物9个右键提示与竞技场120层起的挑战说明由slot0主卡+slot1附卡组成，两个根帧统一由Hub布局，无需读取原生框宽度。低层竞技场无附卡的原生提示、未接管系统命令/消耗品保持原交互；这些并非“左新右原生”组合。

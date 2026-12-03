@@ -71,7 +71,7 @@ library LootExample requires LootPopup, LootBanner {
 - 左键按下时捕获展示会话，释放后再延迟两个动画 tick 关闭；下一批至少间隔 0.1 秒且等鼠标释放，避免同一点击穿透到下一批。底层原生地图/UI 点击穿透仍需实机验证。
 - ESC 使用已有 EscStack，只移除自己的条目，不清空其他弹窗。
 - `parent` 建议传 `DzGetGameUI()`，保证奖励与常规 Tooltip 的层级兼容；调用方不得在实例存活期间销毁 parent。全屏输入区域覆盖游戏 UI，奖励内容保持居中。
-- 不使用手动高 priority；Tooltip 由外部 onEnter/onLeave 创建，测试中使用标准 Tooltip 和 TooltipStack。
+- 不使用手动高 priority；提示由外部 onEnter/onLeave 使用 TooltipHub 借用卡片，以真实图标帧为 owner；leave/close 仅隐藏自己的会话。
 - 动画驱动和硬件监听在同步 onInit 创建一次。运行时只创建普通 DzFrame 与本地整数结构，不创建 timer/trigger/effect/unit、不调用随机数。公共驱动常驻、空闲快速返回，避免在共享动画列表中删除当前回调。
 
 ## 测试

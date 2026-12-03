@@ -26,12 +26,13 @@
 //# dependency:resource/ui/image/select_flash.blp
 //# dependency:resource/ui/image/bg_select.blp
 
-library Selector requires Tooltip,ToastHint,Music,Icon,ImageAnim,SyncBus,CardSelector {
+library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,CardSelector {
 
     public  hashtable HASH_SELECT     = InitHashtable();  //存放数据
     private selectData currentSD      = 0;                //回调参数
     private selectData currentSDAsync = 0;                //回调参数(异步调用)
     private integer currentPos        = 0;                //点击位置
+    private integer currentIconFrameAsync = 0; // 仅在进入/离开回调中借用
     private integer currentPosAsync   = 0;                //点击位置(异步调用)
     private string currentContent     = null;             //当前文字(返回值)
     private boolean currentShadow     = false;            //当前阴影(返回值)
@@ -60,6 +61,16 @@ library Selector requires Tooltip,ToastHint,Music,Icon,ImageAnim,SyncBus,CardSel
         return currentSDAsync;
     }
 
+    // 当前选项的图标帧，供本地Tooltip定位和owner校验；不得外部销毁。
+    public function GetSelectIconFrameAsync() -> integer { return currentIconFrameAsync; }
+
+    // 回调域内完成图标上方/面板两侧的统一定位。
+    public function PlaceSelectTooltipAsync() {
+        integer panel = 0;
+        if (currentSDAsync != 0 && currentSDAsync.uiSelector.isExist()) { panel = currentSDAsync.uiSelector.getMainFrame(); }
+        tipUI.placeNearFrameInPanel(currentIconFrameAsync,panel);
+    }
+
     //当前触发的UI的对应位置
     public function GetSelectPosAsync () -> integer {
         return currentPosAsync;
@@ -78,11 +89,6 @@ library Selector requires Tooltip,ToastHint,Music,Icon,ImageAnim,SyncBus,CardSel
     //写入布尔返回值（用于shadow等布尔型映射）
     public function CallbackSelectShadow (boolean b) {
         currentShadow = b;
-    }
-
-    //抽离开的共用函数
-    private function DestroyTooltip () {
-        if (selector.uiTooltipTemp != 0) { selector.uiTooltipTemp.destroy(); selector.uiTooltipTemp = 0; }
     }
 
     //选择UI
@@ -113,7 +119,16 @@ library Selector requires Tooltip,ToastHint,Music,Icon,ImageAnim,SyncBus,CardSel
         // 悬停状态：进入后未离开，用于在销毁时补发 Leave
         private integer    enteredPos;                    // 当前悬停的选项，0 表示已离开
 
-        static     tooltip    uiTooltipTemp = 0;  //关闭按钮提示
+        // 只清理由本选择器控件拥有的提示，不影响另一面板的新会话。
+        private method hideOwnedTooltips() {
+            integer i;
+            for (1 <= i <= SELECT_UI_MAX_COUNT) {
+                if (icon[i] != 0) { tipUI.hideByOwner(icon[i].mainImage.ui); }
+            }
+            if (uiCloseButton != 0) { tipUI.hideByOwner(uiCloseButton.ui); }
+            if (uiPageUpButton != 0) { tipUI.hideByOwner(uiPageUpButton.ui); }
+            if (uiPageDownButton != 0) { tipUI.hideByOwner(uiPageDownButton.ui); }
+        }
 
         private method pageItemCount() -> integer {
             return IMinBJ(SELECT_UI_MAX_COUNT, sd.count - (currentPage - 1) * SELECT_UI_MAX_COUNT);
@@ -124,6 +139,7 @@ library Selector requires Tooltip,ToastHint,Music,Icon,ImageAnim,SyncBus,CardSel
             integer i; integer createCount; integer row; integer col; integer colsInRow; integer rowCount; integer pos;integer gifIndex;
             real startX; real startY; real offsetX; real offsetY;
 
+            this.hideOwnedTooltips();
             createCount = pageItemCount();
 
             // 计算行数：每行最多6个
@@ -243,6 +259,17 @@ library Selector requires Tooltip,ToastHint,Music,Icon,ImageAnim,SyncBus,CardSel
             return uiMain.ui;
         }
 
+        #if CURRENT_BUILD_VERSION == VERSION_UNITTEST
+        // 测试只借用真实事件帧，不接管组件所有权。
+        method testHoverFrame(integer index) -> integer {
+            if (index >= 1 && index <= SELECT_UI_MAX_COUNT && icon[index] != 0) { return icon[index].getClickBtn().ui; }
+            if (index == 0 && uiCloseButton != 0) { return uiCloseButton.ui; }
+            if (index == -1 && uiPageUpButton != 0) { return uiPageUpButton.ui; }
+            if (index == -2 && uiPageDownButton != 0) { return uiPageDownButton.ui; }
+            return 0;
+        }
+        #endif
+
         // 本地滚轮入口：从触发 frame 读取实例，翻页到边界后停住。
         private static method onMouseWheelFrame() {
             integer frame = DzGetTriggerUIEventFrame();
@@ -325,9 +352,10 @@ library Selector requires Tooltip,ToastHint,Music,Icon,ImageAnim,SyncBus,CardSel
                         integer pos = uiHashTable(frame).eventdata.get2();
                         currentSDAsync = sd;
                         currentPosAsync = pos;
-                        TriggerEvaluate(sd.trEnter);
-                        // 记录进入状态，供销毁时补发 Leave
+                        currentIconFrameAsync = icon[ModuloInteger(pos-1,SELECT_UI_MAX_COUNT)+1].mainImage.ui;
                         this.enteredPos = pos;
+                        TriggerEvaluate(sd.trEnter);
+                        currentIconFrameAsync = 0;
                         music[MUSIC_INDEX_BTN_OVER_1].play();
                     })
                     .spLeave(function(integer frame) {
@@ -335,9 +363,11 @@ library Selector requires Tooltip,ToastHint,Music,Icon,ImageAnim,SyncBus,CardSel
                         integer pos = uiHashTable(frame).eventdata.get2();
                         currentSDAsync = sd;
                         currentPosAsync = pos;
+                        currentIconFrameAsync = icon[ModuloInteger(pos-1,SELECT_UI_MAX_COUNT)+1].mainImage.ui;
+                        tipUI.hideByOwner(currentIconFrameAsync);
+                        if (this.enteredPos == pos) { this.enteredPos = 0; }
                         TriggerEvaluate(sd.trLeave);
-                        // 离开后清除进入状态
-                        this.enteredPos = 0;
+                        currentIconFrameAsync = 0;
                     })
                     .onMouseWheel(function selector.onMouseWheelFrame)
                     .spClick(function(integer frame) {
@@ -366,12 +396,11 @@ library Selector requires Tooltip,ToastHint,Music,Icon,ImageAnim,SyncBus,CardSel
                     .setAllPoint(uiCloseImage.ui)
                     .spEnter(function(integer frame) {
                         thistype this = uiHashTable(frame).eventdata.get();
-                        DestroyTooltip();
-                        uiTooltipTemp = tooltip.create().layoutTitle("关闭选择");
-                        uiTooltipTemp.setPoint(ANCHOR_BOTTOM, uiCloseImage.ui, ANCHOR_TOP, 0, 0.01);
+                        tipUI.showTitle(frame,"关闭选择");
+                        tipUI.placeNearFrame(uiCloseImage.ui,true);
                         music[MUSIC_INDEX_BTN_OVER_1].play();
                     })
-                    .onLeave(function DestroyTooltip)
+                    .spLeave(function(integer frame) { tipUI.hideByOwner(frame); })
                     .spClick(function(integer frame) {
                         thistype this = uiHashTable(frame).eventdata.get();
                         syncBus.DzSyncDataEx("Select","C,"+I2S(this.sd)+","+I2S(this.sessionToken)); //触发数据传送
@@ -389,12 +418,11 @@ library Selector requires Tooltip,ToastHint,Music,Icon,ImageAnim,SyncBus,CardSel
                     .setAllPoint(uiPageUpImage.ui)
                     .spEnter(function(integer frame) {
                         thistype this = uiHashTable(frame).eventdata.get();
-                        DestroyTooltip();
-                        uiTooltipTemp = tooltip.create().layoutTitle("上一页");
-                        uiTooltipTemp.setPoint(ANCHOR_BOTTOM, uiPageUpImage.ui, ANCHOR_TOP, 0, 0.01);
+                        tipUI.showTitle(frame,"上一页");
+                        tipUI.placeNearFrame(uiPageUpImage.ui,true);
                         music[MUSIC_INDEX_BTN_OVER_1].play();
                     })
-                    .onLeave(function DestroyTooltip)
+                    .spLeave(function(integer frame) { tipUI.hideByOwner(frame); })
                     .onMouseWheel(function selector.onMouseWheelFrame)
                     .spClick(function(integer frame) {
                         thistype this = uiHashTable(frame).eventdata.get();
@@ -418,12 +446,11 @@ library Selector requires Tooltip,ToastHint,Music,Icon,ImageAnim,SyncBus,CardSel
                     .setAllPoint(uiPageDownImage.ui)
                     .spEnter(function(integer frame) {
                         thistype this = uiHashTable(frame).eventdata.get();
-                        DestroyTooltip();
-                        uiTooltipTemp = tooltip.create().layoutTitle("下一页");
-                        uiTooltipTemp.setPoint(ANCHOR_BOTTOM, uiPageDownImage.ui, ANCHOR_TOP, 0, 0.01);
+                        tipUI.showTitle(frame,"下一页");
+                        tipUI.placeNearFrame(uiPageDownImage.ui,true);
                         music[MUSIC_INDEX_BTN_OVER_1].play();
                     })
-                    .onLeave(function DestroyTooltip)
+                    .spLeave(function(integer frame) { tipUI.hideByOwner(frame); })
                     .onMouseWheel(function selector.onMouseWheelFrame)
                     .spClick(function(integer frame) {
                         thistype this = uiHashTable(frame).eventdata.get();
@@ -467,11 +494,14 @@ library Selector requires Tooltip,ToastHint,Music,Icon,ImageAnim,SyncBus,CardSel
         method onDestroy () { //析构()
             integer j;
             if (!this.isExist()) {return;}
+            this.hideOwnedTooltips();
             // 若存在“进入未离开”的悬停，则在销毁前补发一次 Leave 回调
             if (enteredPos > 0 && sd != 0 && sd.trLeave != null) {
                 currentSDAsync = sd;
                 currentPosAsync = enteredPos;
+                currentIconFrameAsync = icon[ModuloInteger(enteredPos-1,SELECT_UI_MAX_COUNT)+1].mainImage.ui;
                 TriggerEvaluate(sd.trLeave);
+                currentIconFrameAsync = 0;
             }
             enteredPos = 0;
             sessionToken = 0;
@@ -498,7 +528,6 @@ library Selector requires Tooltip,ToastHint,Music,Icon,ImageAnim,SyncBus,CardSel
             if (uiBtn1Image != 0) { uiBtn1Image.destroy(); uiBtn1Image = 0; }
             if (uiCloseButton != 0) { uiCloseButton.destroy(); uiCloseButton = 0; }
             if (uiCloseImage != 0) { uiCloseImage.destroy(); uiCloseImage = 0; }
-            if (uiTooltipTemp != 0) { uiTooltipTemp.destroy(); uiTooltipTemp = 0; }
             if (uiMainButton != 0) { uiMainButton.destroy(); uiMainButton = 0; }
             if (uiMain != 0) { uiMain.destroy(); uiMain = 0; }
         }

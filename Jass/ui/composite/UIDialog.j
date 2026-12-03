@@ -91,8 +91,35 @@ library UIDialog requires SyncBus,UIButton,UIBorder,UIImage,UIText,UIHashTable,H
 
         private boolean enteredFlag;
         private integer enteredPos;
+        private integer enteredFrame;
 
         STRUCT_SHARED_METHODS(uidialog)
+
+        // 本地借用当前页按钮帧；不跨关闭、翻页或销毁保存。
+        method getItemFrame(integer pos) -> integer {
+            integer slot;
+            if (!this.isExist() || !dd.isExist() || pos < 1 || pos > dd.count) { return 0; }
+            slot = pos-(getCurrentPage()-1)*UIDIALOG_PAGE_ITEM_MAX;
+            if (slot < 1 || slot > UIDIALOG_PAGE_ITEM_MAX || itemButton[slot] == 0) { return 0; }
+            return itemButton[slot].ui;
+        }
+#if CURRENT_BUILD_VERSION == VERSION_UNITTEST
+        method testPagerFrame(boolean next) -> integer {
+            if (next) { return pageNextButton.ui; }
+            return pagePrevButton.ui;
+        }
+#endif
+        // 清理旧内容前补发同一按钮的离开，回调域与真实离开保持一致。
+        private method clearHover() {
+            integer frame = enteredFrame;
+            integer pos = enteredPos;
+            enteredFlag = false; enteredPos = 0; enteredFrame = 0;
+            if (frame != 0 && dd.isExist() && dd.trLeaveTrigger != null) {
+                currentDataAsync = dd; currentPosAsync = pos; currentFrameAsync = frame;
+                TriggerEvaluate(dd.trLeaveTrigger);
+                currentFrameAsync = 0;
+            }
+        }
 
         private method getPageCount() -> integer {
             if (!this.isExist() || dd.count <= 0) { return 1; }
@@ -178,6 +205,7 @@ library UIDialog requires SyncBus,UIButton,UIBorder,UIImage,UIText,UIHashTable,H
             if (!this.isExist()) { return; }
             if (!dd.isExist()) { return; }
             if (GetLocalPlayer() != dd.owner) { return; }
+            this.clearHover();
 
             maxPage = this.getPageCount();
             currentPage = this.getCurrentPage();
@@ -287,6 +315,7 @@ library UIDialog requires SyncBus,UIButton,UIBorder,UIImage,UIText,UIHashTable,H
             this.sessionToken = data.getSessionToken();
             this.enteredFlag = false;
             this.enteredPos = 0;
+            this.enteredFrame = 0;
 
             this.uiMain = uiBorder.createType5(DzGetGameUI());
             this.uiBlocker = uiBtn.createBlank(this.uiMain.ui)
@@ -318,12 +347,14 @@ library UIDialog requires SyncBus,UIButton,UIBorder,UIImage,UIText,UIHashTable,H
 
                         this.enteredFlag = true;
                         this.enteredPos = pos;
+                        this.enteredFrame = frame;
 
                         if (data.trEnterTrigger != null) {
                             currentDataAsync = data;
                             currentPosAsync = pos;
                             currentFrameAsync = frame;
                             TriggerEvaluate(data.trEnterTrigger);
+                            currentFrameAsync = 0;
                         }
                 })
                     .spLeave(function(integer frame) {
@@ -339,8 +370,9 @@ library UIDialog requires SyncBus,UIButton,UIBorder,UIImage,UIText,UIHashTable,H
                         pos = this.getGlobalPosBySlot(slot);
                         if (pos < 1 || pos > data.count) { return; }
 
-                        this.enteredFlag = false;
-                        this.enteredPos = 0;
+                        if (this.enteredFrame == frame) {
+                            this.enteredFlag = false; this.enteredPos = 0; this.enteredFrame = 0;
+                        }
 
                         if (data.trLeaveTrigger != null) {
                             currentDataAsync = data;
@@ -424,13 +456,7 @@ library UIDialog requires SyncBus,UIButton,UIBorder,UIImage,UIText,UIHashTable,H
             if (!this.isExist()) { return; }
             data = dd;
 
-            if (enteredFlag && enteredPos > 0 && data.isExist() && data.trLeaveTrigger != null) {
-                currentDataAsync = data;
-                currentPosAsync = enteredPos;
-                TriggerEvaluate(data.trLeaveTrigger);
-            }
-            enteredFlag = false;
-            enteredPos = 0;
+            this.clearHover();
 
             if (data.isExist() && data.uiDialog == this) {
                 data.uiDialog = 0;

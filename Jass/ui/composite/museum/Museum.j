@@ -51,7 +51,7 @@
 //# dependency:resource/ui/image/museum_03.blp
 //# dependency:resource/ui/image/museum_04.blp
 
-library Museum requires Music,Icon,Tooltip,EscStack {
+library Museum requires Music,Icon,TooltipHub,EscStack {
 
     //==========================================================================
     // 图鉴数据：永久存在，仅负责“哪几类图鉴、各自名称和回调”
@@ -258,9 +258,6 @@ library Museum requires Music,Icon,Tooltip,EscStack {
         // 标题
         private static uiText  uiTitleText = 0;
 
-        // Tooltip
-        private static tooltip uiTooltipTemp = 0;
-
         // Esc 栈 ID
         private static integer escStackId = 0;
 
@@ -372,20 +369,13 @@ library Museum requires Music,Icon,Tooltip,EscStack {
 
             uiCloseButton = uiBtn.create(uiCloseImage.ui)
                 .setAllPoint(uiCloseImage.ui)
-                .onEnter(function() {
-                    if (uiTooltipTemp != 0) {
-                        uiTooltipTemp.destroy();
-                        uiTooltipTemp = 0;
-                    }
-                uiTooltipTemp = tooltip.create().layoutTitle("关闭界面|cffff9900(快捷键:Esc)|r");
-                uiTooltipTemp.setPoint(ANCHOR_BOTTOM, uiCloseImage.ui, ANCHOR_TOP, 0, 0.01);
+                .spEnter(function(integer frame) {
+                tipUI.showTitle(frame,"关闭界面|cffff9900(快捷键:Esc)|r");
+                tipUI.placeNearFrame(uiCloseImage.ui,true);
                 music[MUSIC_INDEX_BTN_OVER_1].play();
             })
-                .onLeave(function() {
-                    if (uiTooltipTemp != 0) {
-                        uiTooltipTemp.destroy();
-                        uiTooltipTemp = 0;
-                    }
+                .spLeave(function(integer frame) {
+                    tipUI.hideByOwner(frame);
             })
                 .onClick(function() {
                     if (!isOpen) {
@@ -663,6 +653,7 @@ library Museum requires Music,Icon,Tooltip,EscStack {
             }
 
             if (uiCloseButton != 0) {
+                tipUI.hideByOwner(uiCloseButton.ui);
                 uiCloseButton.destroy();
                 uiCloseButton = 0;
             }
@@ -682,10 +673,6 @@ library Museum requires Music,Icon,Tooltip,EscStack {
                 uiTitleText = 0;
             }
 
-            if (uiTooltipTemp != 0) {
-                uiTooltipTemp.destroy();
-                uiTooltipTemp = 0;
-            }
 
             if (bgImage1 != 0) {
                 bgImage1.destroy();
@@ -721,6 +708,13 @@ library Museum requires Music,Icon,Tooltip,EscStack {
             owner = null;
             isOpen = false;
         }
+
+        #if CURRENT_BUILD_VERSION == VERSION_UNITTEST
+        public static method testCloseFrame() -> integer {
+            if (uiCloseButton == 0) { return 0; }
+            return uiCloseButton.ui;
+        }
+        #endif
 
         public static method getContentArea() -> uiImage {
             return uiContentArea;

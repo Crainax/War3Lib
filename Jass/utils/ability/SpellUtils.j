@@ -21,6 +21,13 @@ library SpellUtils requires HashTable, MathUtils, PlayerHeroAttr, AbilityDecorat
 	public integer spellutilsUberTip_id = 0;
 	public integer spellutilsUberTip_level = 0;
 	public string spellutilsUberTip_result = "";
+    // Tooltip数值只读桥接，Lua初始化时全端注册，查询不创建同步句柄。
+    public trigger spellutilsTooltipNumber_tr = null;
+    public integer spellutilsTooltipNumber_id = 0;
+    public integer spellutilsTooltipNumber_level = 1;
+    public string spellutilsTooltipNumber_field = "";
+    public real spellutilsTooltipNumber_result = 0;
+
 
 	// ====== 技能属性：被动强化变更回调 ======
 	private trigger spellPassiveRateChangedTr = null;
@@ -188,6 +195,35 @@ library SpellUtils requires HashTable, MathUtils, PlayerHeroAttr, AbilityDecorat
 	public function GetAbilityCool (integer id,integer level)    -> real {
 		return YDWEGetObjectPropertyReal(YDWE_OBJECT_TYPE_ABILITY, id, "Cool1");
 	}
+
+    // Tooltip只读物编快照：Lua合并SLK四级列与W3A覆盖，支持正式多等级技能。
+    private function TooltipAbilityNumber(integer id, integer level, string field) -> real {
+        integer maximum;
+        if (id == 0) { return 0.0; }
+        level=IMaxBJ(1,level);
+        if (spellutilsTooltipNumber_tr != null) {
+            spellutilsTooltipNumber_id=id; spellutilsTooltipNumber_level=level;
+            spellutilsTooltipNumber_field=field; spellutilsTooltipNumber_result=0;
+            TriggerEvaluate(spellutilsTooltipNumber_tr);
+            return RMaxBJ(0,spellutilsTooltipNumber_result);
+        }
+        // 无Lua桥接的原生探针仍支持平铺字段；不改旧玩法查询语义。
+        maximum=YDWEGetObjectPropertyInteger(YDWE_OBJECT_TYPE_ABILITY,id,"levels");
+        if (maximum>0) { level=IMinBJ(level,maximum); }
+        return RMaxBJ(0,YDWEGetObjectPropertyReal(YDWE_OBJECT_TYPE_ABILITY,id,field+I2S(level)));
+    }
+    public function GetAbilityManaCostAtLevel(integer id, integer level) -> integer {
+        return R2I(TooltipAbilityNumber(id,level,"Cost"));
+    }
+    public function GetAbilityCooldownAtLevel(integer id, integer level) -> real {
+        return TooltipAbilityNumber(id,level,"Cool");
+    }
+    // 有施法距离时显示距离；无距离的光环/范围技能显示影响区域。
+    public function GetAbilityRangeAtLevel(integer id, integer level) -> real {
+        real value=TooltipAbilityNumber(id,level,"Rng");
+        if (value<=0) { value=TooltipAbilityNumber(id,level,"Area"); }
+        return value;
+    }
 
 	//获取1级魔法消耗
 	public function GetAbilityManaCost(integer id) -> integer {

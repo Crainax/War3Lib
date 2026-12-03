@@ -1,22 +1,25 @@
-# Tooltip 库速查（War3Lib）
+# TooltipV2 API 速查
 
-来源：`Jass/ui/tooltip/Tooltip.j`。
+源码：War3Lib `Jass/ui/tooltip/TooltipHub.j`、`TooltipV2.j`、`TooltipV2Grid.j`、`TooltipV2Theme.h`。
 
-## 结构与核心行为
+## Hub
 
-- `tooltip.create()`：创建 tooltip（内部创建 `uiBorder`），默认 `fontSize = 4`。
-- `layoutTitle(title)`：仅 1 行文本；`relative = text[1].ui`。
-- `layoutTitleDesc(title, desc)`：2 行文本（title 在上，desc 在下）；`relative = text[2].ui`；默认 `setWidth(0.2)`。
-- `layoutFlexible(initialText)`：以 1 行文本初始化（作为底部行）；后续用 `addText` / `addIconLeft` 往上堆叠；`relative = text[1].ui`。
-- `addText(content)`：新增一行文本并放在上一行上方；返回创建出的 `uiText`。
-- `addIconLeft(content, iconPath, sizeX, sizeY)`：新增一行文本并在其左侧附加图标；返回 `uiText`。
-- `setFontSize(size)`：只影响后续创建的新文本，以及 `layout*` 时创建的文本。
-- `setWidth(width)` / `exWidth(width)`：对齐宽度的行会统一设置宽度。
-- `setAbsPoint(anchor, x, y)`：对 `relative` 执行 `DzFrameSetAbsolutePoint`。
-- `setPoint(anchor, targetUI, targetAnchor, offsetX, offsetY)`：对 `relative` 执行 `DzFrameSetPoint`。
-- `getFirstText()`：返回 `text[1]`。
+`begin(integer owner) -> boolean`；`slot(integer index) -> tooltipV2`（0..2，仅begin/commit之间）；`commit()`；`owns(owner) -> boolean`；`hideByOwner(owner)`。
 
-## 常见坑
+单卡便利入口：`showTitle(owner,text)`、`showText(owner,title,subtitle,body)`、`showCard(owner,icon,title,subtitle,body)`，均返回借用的卡，可接 `setFooter`。修改后由延迟重排自动提交；业务不得自行调用 `commitPrepared`。
 
-- `layoutFlexible` 的堆叠方向是从下往上：如果需要顶部标题，把标题最后 `addText`。
-- 多 tooltip 对齐时，要锚到“底部锚点”对应的 `.ui`：`layoutTitleDesc` 用 `text[2].ui`，`layoutFlexible` 用 `getFirstText().ui`。
+## 内容
+
+`layoutText(title,subtitle,body)`、`layoutCard(icon,title,subtitle,body)`、`setSubtitle(text,icon)`、`setFooter(text)`、`addMeta(path,text)`、`clearMeta()`。
+
+`addText(text)`、`addIconLeft(text,path,size)`、`addGrid(columns,size)`、`addSpacer(size)` 返回整数块索引，不返回uiText，不可链式调用旧文字帧方法。追加块按从下向上顺序排列；分段布局位于正文后、footer前。`setText(index,text)`、`setBlockFont(index,size)`、`setBlockColor(index,color)` 操作块。分段布局正文0、标题1、副标题2、footer3，附加块从4开始。
+
+`addGridCell(block,art,caption,owned) -> boolean`：每块最多32格、1..8列；空caption不留文字；owned=false有灰态遮罩。网格帧由V2拥有，不写内部border/ic/text。超过32格分行建多个块，注意追加顺序及总高。
+
+`setWidth(contentWidth)` 固定内容宽；`setNarrowWidth(min,max)` 自适应宽档；`setFontSize(real)` 使用实际字号而非旧整数等级，影响后续块，结构标题/副标题使用主题常量。
+
+## 底层专用
+
+只有独立组件测试或显式拥有生命周期的底层控件才使用 `tooltipV2.create()/destroy()`。`getRoot()` 是稳定布局锚点；`alignToTooltip(point,other,relativePoint,x,y)` 检查目标生命周期/版本，`alignToFrame` 借用外部帧。不得让外部帧先销毁而仍保留锚定。业务联排用Hub，以统一处理owner、原生提示和边界。
+
+`getTextFrame`、分隔线、网格、MetaRow等帧getter只供UNITTEST检查，不作为业务锚点。`isReady`表示当前内容测量/提交完毕；隐藏后待排版内容会取消。低层错误与测量不得影响同步逻辑。

@@ -104,3 +104,14 @@ end))
 print("初始化 SLK SpellUtils 扩展 [Ubertip by level]")
 
 
+
+local tooltip_numbers = require 'depends.slk.tooltip_numbers'
+local tooltip_objects = tooltip_numbers.parse((require 'jass.storm').load('war3map.w3a'))
+
+-- 和现有Ubertip桥接一样在模块初始化时全端注册；本地查询不分配触发器。
+g.spellutilsTooltipNumber_tr = jass.CreateTrigger()
+jass.TriggerAddCondition(g.spellutilsTooltipNumber_tr, jass.Condition(function()
+    local value = tooltip_numbers.get(slk.ability, tooltip_objects, g.spellutilsTooltipNumber_id,
+        g.spellutilsTooltipNumber_field, g.spellutilsTooltipNumber_level)
+    g.spellutilsTooltipNumber_result = math.max(0, value)
+end))

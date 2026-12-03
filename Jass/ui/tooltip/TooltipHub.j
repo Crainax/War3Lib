@@ -1,0 +1,247 @@
+#ifndef TooltipHubIncluded
+#define TooltipHubIncluded
+#include "Crainax/ui/constants/UIConstants.j"
+#include "Crainax/ui/tooltip/TooltipV2Theme.h"
+//! zinc
+library TooltipHub requires TooltipV2, Hardware, FrameCoordinates {
+    // 仅本地 UI：借出三个永久槽位，不转交 destroy 所有权。
+    public struct tipUI [] {
+        private static tooltipV2 pool[];
+        private static tooltipV2 active[];
+        private static boolean selected[];
+        private static integer owner = 0;
+        private static integer size = 0;
+        private static integer allocated = 0;
+        private static integer seenRevision = 0;
+        private static boolean building = false;
+        private static boolean dirty = false;
+        private static boolean nativeHidden = false;
+        private static boolean topAligned = false;
+        private static real x = 0.786;
+        private static real y = 0.1675;
+        private static real gap = 0.012;
+        private static real totalWidth = 0;
+        private static real totalHeight = 0;
+        // 0 默认位置，1 控件附近，2 原生提示左侧，3 自定义固定位置。
+        private static integer placement = 0;
+        private static integer nearFrame = 0;
+        private static integer nearPanel = 0;
+        private static boolean above = false;
+        private static integer error = 0;
+#if CURRENT_BUILD_VERSION == VERSION_UNITTEST
+        private static integer activeDraws = 0;
+        static method getAllocatedCount() -> integer { return allocated; }
+        // 仅读当前已提交会话，供业务集成回归检查；调用方不取得生命周期。
+        static method testActiveSlot(integer index) -> tooltipV2 {
+            if (index < 0 || index >= size) { return 0; }
+            return active[index];
+        }
+        static method getOwner() -> integer { return owner; }
+        static method getWidth() -> real { return totalWidth; }
+        static method getHeight() -> real { return totalHeight; }
+        static method getActiveDraws() -> integer { return activeDraws; }
+        static method isNativeHidden() -> boolean { return nativeHidden; }
+        static method getError() -> integer { return error; }
+#endif
+        private static method nativeAvoid(boolean state) {
+            integer frame;
+            if (nativeHidden == state) { return; }
+            frame = DzFrameGetTooltip();
+            DzFrameClearAllPoints(frame);
+            if (state) { DzFrameSetAbsolutePoint(frame,ANCHOR_BOTTOMRIGHT,0,0); }
+            else { DzFrameSetAbsolutePoint(frame,ANCHOR_BOTTOMRIGHT,0.8,0.1625); }
+            nativeHidden = state;
+        }
+        // 关闭全部自有显示；槽位及原生帧保留，取消尚未提交的排版。
+        static method hideAll() {
+            integer i;
+            for (0 <= i < 3) {
+                if (pool[i] != 0) { pool[i].show(false); pool[i].cancelPending(); }
+                selected[i] = false; active[i] = 0;
+            }
+            owner = 0; size = 0; building = false; dirty = false;
+            seenRevision = tooltipV2.managedRevision;
+            nativeAvoid(false);
+        }
+        // 供仍悬停时的内容刷新使用；不会暴露或改变当前所有者。
+        static method owns(integer source) -> boolean { return source != 0 && source == owner; }
+        // 迟到的 leave(A) 不得关闭已经归 B 所有的会话。
+        static method hideByOwner(integer source) {
+            if (source != 0 && source == owner) { hideAll(); }
+        }
+        // 供保留旧外观的独立非 Tooltip 控件借用原生避让；不创建池内卡片。
+        static method reserveNative(integer source) {
+            if (source == 0) { return; }
+            hideAll(); owner = source; nativeAvoid(true);
+        }
+        // 每次从默认样式开始；同一 owner 重绘时保留已提交图像直至新内容就绪。
+        static method begin(integer source) -> boolean {
+            integer i;
+            if (source == 0) { return false; }
+            if (source != owner) { hideAll(); }
+            for (0 <= i < 3) { selected[i] = false; }
+            owner = source; building = true; dirty = false; error = 0;
+            placement = 0; nearFrame = 0; nearPanel = 0; above = false; topAligned = false;
+            x = 0.786; y = 0.1675; gap = 0.012;
+            return true;
+        }
+        // 仅在 begin/commit 之间借出；有效索引为 0..2，禁止调用方销毁。
+        static method slot(integer index) -> tooltipV2 {
+            if (!building || index < 0 || index >= 3) { return 0; }
+            if (pool[index] == 0) {
+                pool[index] = tooltipV2.create();
+                if (pool[index] == 0) { error = 1; return 0; }
+                pool[index].groupOwner = -1;
+                frameCoordinates.calibrate(pool[index].getRoot());
+                pool[index].setAbsPoint(ANCHOR_BOTTOMRIGHT,0.786,0.1675);
+                allocated += 1;
+            }
+            if (!selected[index]) {
+                selected[index] = true;
+                pool[index].setScaleX(0).setWidth(TIPV2_CONTENT_WIDTH).setFontSize(TIPV2_BODY_FONT).clear();
+            }
+            return pool[index];
+        }
+        // 固定位置采用右边锚点，top=false 时向上生长。
+        static method setPosition(real right, real edge, boolean top) {
+            x = right; y = edge; topAligned = top; placement = 3; dirty = true;
+        }
+        // 横向间距随窗口比例缩放，纵向间距保持原生画布尺寸。
+        static method setGap(real spacing) { gap = RMaxBJ(0,spacing); dirty = true; }
+        // 优先正上方居中；多卡或上方不足时改为左/右侧，并夹紧整个卡组。
+        static method placeNearFrame(integer frame, boolean preferAbove) {
+            nearFrame = frame; nearPanel = 0; above = preferAbove; placement = 1; dirty = true;
+        }
+        // Selector优先图标正上方；多卡或上方不足时以整个面板侧边定位。
+        static method placeNearFrameInPanel(integer frame, integer panel) {
+            placeNearFrame(frame,true); nearPanel = panel;
+        }
+        // 保留原生技能提示位置，新卡附在左侧。
+        static method placeLeftOfNative() {
+            placement = 2; topAligned = false; dirty = true; nativeAvoid(false);
+        }
+        // 一次提交整组；所有选中槽位测量完成后才一起切换。
+        static method commit() {
+            integer i;
+            if (!building) { return; }
+            size = 0;
+            for (0 <= i < 3) {
+                if (selected[i]) { active[size] = pool[i]; size += 1; }
+                else if (pool[i] != 0) { pool[i].show(false); pool[i].cancelPending(); }
+            }
+            building = false;
+            if (size == 0 || error != 0) { hideAll(); return; }
+            dirty = true;
+        }
+        // 单卡便捷入口；返回的槽位可继续设置副标题、页脚等，提交会合并到下一帧。
+        static method showTitle(integer source, string title) -> tooltipV2 {
+            tooltipV2 tip;
+            if (!begin(source)) { return 0; }
+            tip = slot(0); if (tip != 0) { tip.layoutTitle(title); } commit(); return tip;
+        }
+        static method showText(integer source, string title, string subtitle, string body) -> tooltipV2 {
+            tooltipV2 tip;
+            if (!begin(source)) { return 0; }
+            tip = slot(0); if (tip != 0) { tip.layoutText(title,subtitle,body); } commit(); return tip;
+        }
+        static method showCard(integer source, string icon, string title, string subtitle, string body) -> tooltipV2 {
+            tooltipV2 tip;
+            if (!begin(source)) { return 0; }
+            tip = slot(0); if (tip != 0) { tip.layoutCard(icon,title,subtitle,body); } commit(); return tip;
+        }
+        // 同步注册，本地执行；没有新布局时只检查标志，不读原生帧。
+        static method onUpdate() -> boolean {
+            integer i;
+            integer point = ANCHOR_BOTTOMRIGHT;
+            real sx;
+            real gx;
+            real w;
+            real h;
+            real right;
+            real bottom;
+            real cx;
+            real cy;
+            real fw;
+            real fh;
+            boolean ready = true;
+            if (building || owner == 0 || size == 0 || (!dirty && seenRevision == tooltipV2.managedRevision)) { return true; }
+#if CURRENT_BUILD_VERSION == VERSION_UNITTEST
+            activeDraws += 1;
+#endif
+            dirty = true;
+            for (0 <= i < size) {
+                if (active[i].getError() != 0) { error = active[i].getError(); hideAll(); return true; }
+                if (!active[i].isReady() && !active[i].isPrepared()) { ready = false; }
+            }
+            if (!ready) { return true; }
+            sx = active[0].getScaleX(); gx = gap*sx;
+            w = active[0].layoutWidth(); h = active[0].layoutHeight();
+            if (size == 2) { w += gx+active[1].layoutWidth(); h = RMaxBJ(h,active[1].layoutHeight()); }
+            else if (size == 3) {
+                w += gx+RMaxBJ(active[1].layoutWidth(),active[2].layoutWidth());
+                h = RMaxBJ(h,active[1].layoutHeight()+gap+active[2].layoutHeight());
+            }
+            if (w > 0.78 || h > 0.58) { error = 3; hideAll(); return true; }
+            totalWidth = w; totalHeight = h;
+            right = x; bottom = y;
+            if (topAligned) { bottom = y-h; }
+            if (placement == 1) {
+                cx = hardware.getMouseX(); cy = hardware.getMouseY(); fw = 0; fh = 0;
+                if (nearFrame != 0) {
+                    cx = frameCoordinates.centerRealCoordinate(nearFrame,true);
+                    cy = frameCoordinates.centerRealCoordinate(nearFrame,false);
+                    fw = DzFrameGetRealWidth(nearFrame); fh = DzFrameGetRealHeight(nearFrame);
+                }
+                if (above && size == 1 && cy+fh*0.5+gap+h <= 0.59) {
+                    right = cx+w*0.5; bottom = cy+fh*0.5+gap;
+                } else {
+                    if (nearPanel != 0) {
+                        cx = frameCoordinates.centerRealCoordinate(nearPanel,true);
+                        cy = frameCoordinates.centerRealCoordinate(nearPanel,false);
+                        fw = DzFrameGetRealWidth(nearPanel); fh = DzFrameGetRealHeight(nearPanel);
+                    }
+                    right = cx-fw*0.5-gx;
+                    if (right-w < 0.01) { right = cx+fw*0.5+gx+w; }
+                    bottom = cy-fh*0.5;
+                    if (topAligned) { bottom = cy+fh*0.5-h; }
+                    // 标准宽双卡可能两侧都放不下；先退到图标上方，不能夹紧后盖住选择项。
+                    if (nearPanel != 0 && cx-fw*0.5-gx-w < 0.01 && cx+fw*0.5+gx+w > 0.79) {
+                        cy = frameCoordinates.centerRealCoordinate(nearFrame,false);
+                        fh = DzFrameGetRealHeight(nearFrame);
+                        if (cy+fh*0.5+gap+h <= 0.59) {
+                            right = cx+w*0.5;
+                            // 尽量贴面板顶端；空间不足时靠屏幕上沿，仍保证高于选择图标。
+                            bottom = RMinBJ(0.59-h,frameCoordinates.centerRealCoordinate(nearPanel,false)+DzFrameGetRealHeight(nearPanel)*0.5+gap);
+                        }
+                    }
+                }
+            } else if (placement == 2) {
+                nativeAvoid(false);
+                right = 0.8-DzFrameGetRealWidth(DzFrameGetTooltip())-gx;
+                bottom = 0.1625;
+            }
+            right = RMaxBJ(0.01+w,RMinBJ(0.79,right));
+            bottom = RMaxBJ(0.01,RMinBJ(0.59-h,bottom));
+            for (0 <= i < size) { active[i].commitPrepared(); }
+            if (topAligned) { point = ANCHOR_TOPRIGHT; bottom += h; }
+            active[0].setAbsPoint(point,right,bottom);
+            if (size > 1) {
+                active[1].setAbsPoint(point,right-active[0].getWidth()-gx,bottom);
+                if (size == 3) {
+                    if (topAligned) { active[2].setAbsPoint(point,right-active[0].getWidth()-gx,bottom-active[1].getHeight()-gap); }
+                    else {
+                        active[2].setAbsPoint(point,right-active[0].getWidth()-gx,bottom);
+                        active[1].setAbsPoint(point,right-active[0].getWidth()-gx,bottom+active[2].getHeight()+gap);
+                    }
+                }
+            }
+            for (0 <= i < size) { active[i].show(true); }
+            nativeAvoid(placement == 0);
+            seenRevision = tooltipV2.managedRevision; dirty = false;
+            return true;
+        }
+    }
+    function onInit() { hardware.regUpdateEvent(function tipUI.onUpdate); }
+}
+//! endzinc
+#endif

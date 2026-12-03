@@ -1,0 +1,18 @@
+[Atm1]
+_parent = "ANcl"
+Name = "Tooltip 元数据分级探针"
+Art = "ReplaceableTextures\\CommandButtons\\BTNBlink.blp"
+hero = 0
+levels = 3
+Cost = {50,0,125}
+Cool = {8.0,4.0,0.0}
+Rng = {600.0,0.0,900.0}
+Area = {0.0,350.0,700.0}
+DataA = {0.0,0.0,0.0}
+DataB = {0,0,0}
+DataC = {1,1,1}
+DataD = {0.0,0.0,0.0}
+DataE = {0,0,0}
+DataF = {"channel","channel","channel"}
+Tip = {"元数据一级","元数据二级","元数据三级"}
+Ubertip = {"蓝耗50/冷却8/距离600","蓝耗0/冷却4/区域350","蓝耗125/冷却0/距离900"}

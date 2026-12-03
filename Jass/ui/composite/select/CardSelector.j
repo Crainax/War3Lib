@@ -58,7 +58,7 @@
 //# dependency:resource/ui/cardselector_colors/red/glow.blp
 
 //! zinc
-library CardSelector requires UIImage, UIText, UIButton, Icon, UIHashTable, UIExtendEvent, UIAnimTimer, Music, SyncBus, UIExtendResize {
+library CardSelector requires TooltipHub, UIImage, UIText, UIButton, Icon, UIHashTable, UIExtendEvent, UIAnimTimer, Music, SyncBus, UIExtendResize {
     // 面板显隐只在当前玩家的本地界面执行。
     public type cardPanelEvent extends function(boolean);
     public type cardPanelClaim extends function() -> boolean;
@@ -85,6 +85,7 @@ library CardSelector requires UIImage, UIText, UIButton, Icon, UIHashTable, UIEx
             label.exReSize(CARD_SELECTOR_BUTTON_WIDTH * 0.72 * scale, CARD_SELECTOR_BUTTON_HEIGHT * 0.7 * scale);
         }
         method onDestroy() {
+            tipUI.hideByOwner(button.ui); tipUI.hideByOwner(image.ui);
             button.destroy(); label.destroy(); image.destroy(); halo.destroy();
         }
     }
@@ -246,6 +247,7 @@ library CardSelector requires UIImage, UIText, UIButton, Icon, UIHashTable, UIEx
             }
         }
         method onDestroy() {
+            tipUI.hideByOwner(button.ui); tipUI.hideByOwner(artwork.mainImage.ui); tipUI.hideByOwner(faceTop.ui);
             button.destroy(); artwork.destroy(); heading.destroy();
             if (footer.isExist()) {footer.destroy();}
             if (thumb.isExist()) {thumb.destroy();}
@@ -294,17 +296,20 @@ library CardSelector requires UIImage, UIText, UIButton, Icon, UIHashTable, UIEx
             return 0;
         }
         method leave() {
+            cardSelectorItem card = getItem(hovered);
+            if (card != 0) { tipUI.hideByOwner(card.button.ui); tipUI.hideByOwner(card.artwork.mainImage.ui); tipUI.hideByOwner(card.faceTop.ui); }
             hovered = 0;
         }
         method enter(integer pos) {
             if (state != 1 || pos == hovered) {return;}
-            hovered = pos;
+            leave(); hovered = pos;
             music[MUSIC_INDEX_CARD_FLIP_HOVER].play();
         }
         private method enableButtons(boolean enabled) {
             cardSelectorItem card = items;
             cardSelectorAction action = actions;
             while (card != 0) {
+                if (!enabled || folded) { tipUI.hideByOwner(card.button.ui); tipUI.hideByOwner(card.artwork.mainImage.ui); }
                 card.button.show(enabled && !folded);
                 if (folded && card.weight != 0.0) {
                     card.weight = 0.0;
@@ -313,6 +318,7 @@ library CardSelector requires UIImage, UIText, UIButton, Icon, UIHashTable, UIEx
                 card = card.next;
             }
             while (action != 0) {
+                if (!enabled || !action.enabled || (folded && action.pos != ACTION_FOLD)) { tipUI.hideByOwner(action.button.ui); tipUI.hideByOwner(action.image.ui); }
                 action.button.show(enabled && action.enabled && (!folded || action.pos == ACTION_FOLD));
                 if (!enabled) {action.hovered = false; action.layoutHover(0.0);}
                 action = action.next;

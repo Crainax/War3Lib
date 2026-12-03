@@ -49,3 +49,7 @@ Python/assets/*.png
 !/tools/LanTest/pool/ProjectLogs.ps1
 
 !/tools/font_compat_package.py
+
+# TooltipV2原图、BLP与验收截图保存在项目外；运行资源由dependency导入。
+/assets/tooltip-v2/
+/docs/tooltip-v2/screenshots/

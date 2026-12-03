@@ -109,7 +109,7 @@
 //# dependency:resource/ui/image/title_hero_ui.blp
 //# dependency:resource/ui/image/new_player_recommended.blp
 
-library HeroSelector requires UISlider,UIImage,UIButton,UIText,UIHashTable,Icon,UIImageBar,BaseAnim,GrowData,ToastHint,UIExtendDrag,UIUtils {
+library HeroSelector requires TooltipHub,UISlider,UIImage,UIButton,UIText,UIHashTable,Icon,UIImageBar,BaseAnim,GrowData,ToastHint,UIExtendDrag,UIUtils {
 
     //==========================================================================
     // 英雄数据（集中放置）
@@ -159,6 +159,8 @@ library HeroSelector requires UISlider,UIImage,UIButton,UIText,UIHashTable,Icon,
         public static trigger trRightEnter = null;   //介绍鼠标进入触发事件(异步) [ASYNC-SAFE]
         // ⚠️ 警告：该触发器在异步环境中执行（本地 UI 回调），禁止修改任何同步状态！
         public static trigger trRightLeave = null;   //介绍鼠标离开触发事件(异步) [ASYNC-SAFE]
+        // 本地回调期间借用，回调结束即归零，不保存或销毁该帧。
+        public static integer argsFrame = 0;
         public static integer argsHeroIndex = 0; //英雄索引(回调参数)
         public static integer argsEventType = 0; //事件类型(回调参数) 1:天赋技能 2:赠礼 3:建议的技能 4:装备
         public static integer argsEventIndex = 0; //事件类型(回调参数)  1-10事件的位置
@@ -545,7 +547,9 @@ library HeroSelector requires UISlider,UIImage,UIButton,UIText,UIHashTable,Icon,
                     heroData.argsEventIndex = eventIndexDecoded;
                     // 触发回调
                     if (heroData.trRightEnter != null) {
+                        heroData.argsFrame = frame;
                         TriggerEvaluate(heroData.trRightEnter);
+                        heroData.argsFrame = 0;
                     }
                 })
                     .spLeave(function(integer frame) {
@@ -565,7 +569,9 @@ library HeroSelector requires UISlider,UIImage,UIButton,UIText,UIHashTable,Icon,
                     heroData.argsEventIndex = eventIndexDecoded;
                     // 触发回调
                     if (heroData.trRightLeave != null) {
+                        heroData.argsFrame = frame;
                         TriggerEvaluate(heroData.trRightLeave);
+                        heroData.argsFrame = 0;
                     }
                 })
                     .spClick(function(integer frame) {
@@ -705,6 +711,10 @@ library HeroSelector requires UISlider,UIImage,UIButton,UIText,UIHashTable,Icon,
             string iconPath;
             integer count;
             real offsetX; real offsetY;
+            for (1 <= i <= HEROSEL_TALENT_COUNT) { if (rightTalentIcon[i] != 0) { tipUI.hideByOwner(rightTalentIcon[i].getClickBtn().ui); } }
+            for (1 <= i <= HEROSEL_SKILL_COUNT) { if (rightSkillIcon[i] != 0) { tipUI.hideByOwner(rightSkillIcon[i].getClickBtn().ui); } }
+            for (1 <= i <= HEROSEL_EQUIP_COUNT) { if (rightEquipIcon[i] != 0) { tipUI.hideByOwner(rightEquipIcon[i].getClickBtn().ui); } }
+
 
             if (heroIndex <= 0 || heroIndex > heroData.size) {
                 // 无效索引，隐藏所有右侧内容
@@ -1317,14 +1327,18 @@ library HeroSelector requires UISlider,UIImage,UIButton,UIText,UIHashTable,Icon,
             uiBpButton = uiBtn.createBlank(uiMain.ui)
                 .setPoint(ANCHOR_BOTTOMLEFT, uiBpIcon.ui, ANCHOR_BOTTOMLEFT, 0, 0)
                 .setPoint(ANCHOR_TOPRIGHT, uiBpText.ui, ANCHOR_TOPRIGHT, 0, 0)
-                .onEnter(function() {
+                .spEnter(function(integer frame) {
                     if (heroData.trBpEnter != null) {
+                        heroData.argsFrame = frame;
                         TriggerEvaluate(heroData.trBpEnter);
+                        heroData.argsFrame = 0;
                     }
             })
-                .onLeave(function() {
+                .spLeave(function(integer frame) {
                     if (heroData.trBpLeave != null) {
+                        heroData.argsFrame = frame;
                         TriggerEvaluate(heroData.trBpLeave);
+                        heroData.argsFrame = 0;
                     }
             });
         }
@@ -1351,17 +1365,17 @@ library HeroSelector requires UISlider,UIImage,UIButton,UIText,UIHashTable,Icon,
 
             // 销毁推荐装备图标
             for (1 <= i <= HEROSEL_EQUIP_COUNT) {
-                if (rightEquipIcon[i] != 0) { rightEquipIcon[i].destroy(); rightEquipIcon[i] = 0; }
+                if (rightEquipIcon[i] != 0) { tipUI.hideByOwner(rightEquipIcon[i].getClickBtn().ui); rightEquipIcon[i].destroy(); rightEquipIcon[i] = 0; }
             }
             if (rightEquipText != 0) { rightEquipText.destroy(); rightEquipText = 0; }
             // 销毁推荐技能图标
             for (1 <= i <= HEROSEL_SKILL_COUNT) {
-                if (rightSkillIcon[i] != 0) { rightSkillIcon[i].destroy(); rightSkillIcon[i] = 0; }
+                if (rightSkillIcon[i] != 0) { tipUI.hideByOwner(rightSkillIcon[i].getClickBtn().ui); rightSkillIcon[i].destroy(); rightSkillIcon[i] = 0; }
             }
             if (rightSkillText != 0) { rightSkillText.destroy(); rightSkillText = 0; }
             // 销毁天赋技能图标
             for (1 <= i <= HEROSEL_TALENT_COUNT) {
-                if (rightTalentIcon[i] != 0) { rightTalentIcon[i].destroy(); rightTalentIcon[i] = 0; }
+                if (rightTalentIcon[i] != 0) { tipUI.hideByOwner(rightTalentIcon[i].getClickBtn().ui); rightTalentIcon[i].destroy(); rightTalentIcon[i] = 0; }
             }
             if (rightTalentText != 0) { rightTalentText.destroy(); rightTalentText = 0; }
             if (rightTalentEmptyText != 0) { rightTalentEmptyText.destroy(); rightTalentEmptyText = 0; }
@@ -1386,7 +1400,7 @@ library HeroSelector requires UISlider,UIImage,UIButton,UIText,UIHashTable,Icon,
             if (uiBtn1Button != 0) { uiBtn1Button.destroy(); uiBtn1Button = 0; }
             if (uiBtn1Text != 0) { uiBtn1Text.destroy(); uiBtn1Text = 0; }
             if (uiBtn1Image != 0) { uiBtn1Image.destroy(); uiBtn1Image = 0; }
-            if (uiBpButton != 0) { uiBpButton.destroy(); uiBpButton = 0; }
+            if (uiBpButton != 0) { tipUI.hideByOwner(uiBpButton.ui); uiBpButton.destroy(); uiBpButton = 0; }
             if (uiBpText != 0) { uiBpText.destroy(); uiBpText = 0; }
             if (uiBpIcon != 0) { uiBpIcon.destroy(); uiBpIcon = 0; }
             if (uiBottomText != 0) { uiBottomText.destroy(); uiBottomText = 0; }
@@ -1407,6 +1421,19 @@ library HeroSelector requires UISlider,UIImage,UIButton,UIText,UIHashTable,Icon,
             selectedPos = 0;
             growBtnPos = 0;
         }
+
+#if CURRENT_BUILD_VERSION == VERSION_UNITTEST
+        // 仅读借用真实控件帧，以实际已注册回调验证owner；不制造原生输入。
+        static method testFrame(integer kind, integer index) -> integer {
+            if (!isOpen) { return 0; }
+            if (kind == 0 && index >= 1 && index <= HEROSEL_GRID_COLS) { return slotIcon[1][index].getClickBtn().ui; }
+            if (kind == 1 && index >= 1 && index <= HEROSEL_TALENT_COUNT) { return rightTalentIcon[index].getClickBtn().ui; }
+            if (kind == 3 && index >= 1 && index <= HEROSEL_SKILL_COUNT) { return rightSkillIcon[index].getClickBtn().ui; }
+            if (kind == 4 && index >= 1 && index <= HEROSEL_EQUIP_COUNT) { return rightEquipIcon[index].getClickBtn().ui; }
+            if (kind == 5) { return uiBpButton.ui; }
+            return 0;
+        }
+#endif
 
         // 判断 UI 是否正在显示
         public static method isShow() -> boolean {
