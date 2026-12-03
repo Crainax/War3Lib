@@ -74,6 +74,7 @@ library TooltipV2Grid requires UITocInit {
                     dim[index] = 255; if (owned[this*50+i]) { dim[index] = 0; }
                     DzFrameSetSize(shadow[index],iconSize*scale,iconSize); DzFrameSetAlpha(shadow[index],dim[index]);
                     DzFrameShow(label[index],caption[this*50+i] != "" && caption[this*50+i] != null);
+                    DzFrameSetText(label[index],""); DzFrameSetSize(label[index],0,0);
                     DzFrameSetText(label[index],caption[this*50+i]);
                     DzFrameSetTextColor(label[index],0xff8a9496);
                     if (owned[this*50+i]) { DzFrameSetTextColor(label[index],0xffe4eceb); }

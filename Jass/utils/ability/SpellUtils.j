@@ -20,6 +20,7 @@ library SpellUtils requires HashTable, MathUtils, PlayerHeroAttr, AbilityDecorat
 	public trigger spellutilsUberTip_tr = null;
 	public integer spellutilsUberTip_id = 0;
 	public integer spellutilsUberTip_level = 0;
+	public boolean spellutilsUberTip_item = false;
 	public string spellutilsUberTip_result = "";
     // Tooltip数值只读桥接，Lua初始化时全端注册，查询不创建同步句柄。
     public trigger spellutilsTooltipNumber_tr = null;
@@ -252,7 +253,8 @@ library SpellUtils requires HashTable, MathUtils, PlayerHeroAttr, AbilityDecorat
 	// param id     技能id
 	// param level  技能等级（从1开始），当 SLK 中为 table 时，取第 level 个元素
 	// return       对应等级的 Ubertip 文本；不存在则返回空字符串
-	public function GetAbilityUberTip (integer id, integer level)    -> string {
+	private function ReadObjectUberTip(integer id, integer level, boolean itemType) -> string {
+		spellutilsUberTip_item = itemType;
 		// 设置参数，触发 Lua 侧逻辑
 		spellutilsUberTip_id = id;
 		spellutilsUberTip_level = level;
@@ -264,6 +266,12 @@ library SpellUtils requires HashTable, MathUtils, PlayerHeroAttr, AbilityDecorat
 
 		return spellutilsUberTip_result;
 	}
+    public function GetAbilityUberTip(integer id, integer level) -> string {
+        return ReadObjectUberTip(id,level,false);
+    }
+    public function GetItemTypeUberTip(integer id) -> string {
+        return ReadObjectUberTip(id,1,true);
+    }
 
     // 最大冷却按单位/按钮保存；保留当前剩余值，切换来源不会免费重置CD。
     public function SetAbilityDynamicMaxCooldown(unit u, integer abilityID, real maximum) -> boolean {

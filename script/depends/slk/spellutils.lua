@@ -16,8 +16,64 @@ local g     = require 'jass.globals'
 --      TriggerEvaluate(spellutilsUberTip_tr)
 --      // Lua 在这里写回 spellutilsUberTip_result
 
--- 缓存拆分后的 Ubertip 段落，避免每次都重新 split
+local storm = require 'jass.storm'
+local tooltip_numbers = require 'depends.slk.tooltip_numbers'
+local tooltip_objects = tooltip_numbers.parse(storm.load('war3map.w3a'))
+local item_objects = tooltip_numbers.parse(storm.load('war3map.w3t'), true)
+local profiles = {}
 local uber_cache = {}
+
+-- 打包器将各级相同的正文压成一个字段，SLK 又会去掉最外层引号。
+-- 读取原始 TXT，保留正文标点与等级分隔符的区别。
+for _, race in ipairs({'Common', 'Human', 'Orc', 'Undead', 'NightElf', 'Neutral', 'Item', 'Campaign'}) do
+    local profile = storm.load('Units\\' .. race .. 'AbilityStrings.txt')
+    if profile then
+        local id
+        for line in profile:gmatch('[^\r\n]+') do
+            if line:sub(1, 1) == '[' then
+                local key = line:match('^%[(....)%]')
+                id = key and string.unpack('>I4', key)
+            elseif id and line:sub(1, 8):lower() == 'ubertip=' then
+                profiles[id] = line:sub(9)
+            end
+        end
+    end
+end
+
+local function parse_levels(raw)
+    local entries = {}
+    local start = 1
+    local quoted = false
+    for pos = 1, #raw do
+        local char = raw:sub(pos, pos)
+        if char == '"' then
+            quoted = not quoted
+        elseif char == ',' and not quoted then
+            entries[#entries + 1] = raw:sub(start, pos - 1):gsub('^"', ''):gsub('"$', '')
+            start = pos + 1
+        end
+    end
+    entries[#entries + 1] = raw:sub(start):gsub('^"', ''):gsub('"$', '')
+    return entries
+end
+
+local function get_level_text(id, raw, level, levels)
+    if levels <= 1 and not raw:find('","', 1, true) then
+        return raw
+    end
+    local entries = uber_cache[id]
+    if not entries then
+        local field = profiles[id]
+        if field then
+            entries = parse_levels(field)
+        else
+            if raw:find('","', 1, true) and raw:sub(1, 1) ~= '"' then raw = '"' .. raw .. '"' end
+            entries = parse_levels(raw)
+        end
+        uber_cache[id] = entries
+    end
+    return entries[level] or entries[#entries]
+end
 
 g.spellutilsUberTip_tr = jass.CreateTrigger()
 
@@ -27,8 +83,21 @@ jass.TriggerAddCondition(g.spellutilsUberTip_tr, jass.Condition(function ()
 
     local result = ""
 
+    if g.spellutilsUberTip_item then
+        local object = item_objects[id]
+        local entry = slk.item[id]
+        local value = object and object.Ubertip and object.Ubertip[1]
+        if value == nil and entry then value = entry.Ubertip end
+        if value == ',' then value = '' end
+        g.spellutilsUberTip_result = value or ""
+        return
+    end
+    local object = tooltip_objects[id]
     local ability = slk.ability[id]
-    if ability then
+    local override = object and object.Ubertip and object.Ubertip[level]
+    if override ~= nil then
+        result = override
+    elseif ability then
         local v = ability.Ubertip
         local t = type(v)
 
@@ -39,58 +108,7 @@ jass.TriggerAddCondition(g.spellutilsUberTip_tr, jass.Condition(function ()
                 result = tostring(val)
             end
         elseif t == "string" then
-            -- 单一长字符串：按优先级尝试不同的分隔符模式拆成多段，再按 level 取
-            local raw = tostring(v)
-
-            local segs = uber_cache[id]
-            if not segs then
-                segs = {}
-                local start_pos = 1
-                local separator_pattern = nil
-                local separator_len = 0
-
-                -- 按优先级尝试不同的分隔符模式
-                if string.find(raw, '","', 1, true) then
-                    separator_pattern = '","'
-                    separator_len = 3
-                elseif string.find(raw, '",', 1, true) then
-                    separator_pattern = '",'
-                    separator_len = 2
-                elseif string.find(raw, ',', 1, true) then
-                    separator_pattern = ','
-                    separator_len = 1
-                end
-
-                if separator_pattern then
-                    while true do
-                        local p = string.find(raw, separator_pattern, start_pos, true)
-                        if not p then
-                            -- 最后一段
-                            local seg = string.sub(raw, start_pos)
-                            if #seg > 0 then
-                                table.insert(segs, seg)
-                            end
-                            break
-                        else
-                            local seg = string.sub(raw, start_pos, p - 1)
-                            if #seg > 0 then
-                                table.insert(segs, seg)
-                            end
-                            start_pos = p + separator_len
-                        end
-                    end
-                else
-                    -- 没有分隔符，整个字符串作为一段
-                    table.insert(segs, raw)
-                end
-
-                uber_cache[id] = segs
-            end
-
-            local seg = segs[level] or segs[1]
-            if seg then
-                result = seg
-            end
+            result = get_level_text(id, v, level, tonumber(ability.levels) or 1)
         elseif v ~= nil then
             -- 其他类型，做一次 tostring 兜底
             result = tostring(v)
@@ -105,8 +123,6 @@ print("初始化 SLK SpellUtils 扩展 [Ubertip by level]")
 
 
 
-local tooltip_numbers = require 'depends.slk.tooltip_numbers'
-local tooltip_objects = tooltip_numbers.parse((require 'jass.storm').load('war3map.w3a'))
 
 -- 和现有Ubertip桥接一样在模块初始化时全端注册；本地查询不分配触发器。
 g.spellutilsTooltipNumber_tr = jass.CreateTrigger()

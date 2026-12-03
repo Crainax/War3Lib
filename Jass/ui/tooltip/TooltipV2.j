@@ -4,11 +4,11 @@
 #include "Crainax/ui/constants/UIConstants.j"
 #include "Crainax/ui/tooltip/TooltipV2Theme.h"
 #define TIPV2_BLOCKS 8
+// 每实例 0..7 为块尺寸，8..15 为文字高度（宽度表 8..10 为元数据宽），16..18 为元数据文字高度。
 #define TIPV2_METRICS 20
 //! zinc
 //# dependency:map/fonts/YaHeiBold.ttf
 //# dependency:resource/ui/tooltip-v2/divider.blp
-//# dependency:resource/ui/tooltip-v2/icon-frame.blp
 //# dependency:resource/ui/tooltip-v2/icon-cooldown.blp
 //# dependency:resource/ui/tooltip-v2/icon-range.blp
 library TooltipV2 requires TooltipV2Skin, TooltipV2Grid, Hardware, UIUtils {
@@ -29,12 +29,13 @@ library TooltipV2 requires TooltipV2Skin, TooltipV2Grid, Hardware, UIUtils {
         private static tooltipV2Skin skin[];
         private static integer label[];
         private static integer image[];
-        // 每个银行独立拥有主线、次线、头图和图标框，等待期间不改前台。
+        // 每个银行独立拥有主线、两条次线和头图，等待期间不改前台。
         private static integer decoration[];
         private boolean sectioned;
         private integer metaCount;
         private tooltipV2Grid gridModel;
         private integer gridBlock;
+        private integer formulaBlock;
         private static string metaValue[];
         private static string metaPath[];
         private static integer metaLabel[];
@@ -149,7 +150,7 @@ library TooltipV2 requires TooltipV2Skin, TooltipV2Grid, Hardware, UIUtils {
             if (front < 0 || index < 0 || index >= frontRules) { return 0; }
             return decoration[this*8+(front*4+index)];
         }
-        method getHeaderIcon() -> integer { if (!frontIcon || front < 0) { return 0; } return decoration[this*8+(front*4+2)]; }
+        method getHeaderIcon() -> integer { if (!frontIcon || front < 0) { return 0; } return decoration[this*8+(front*4+3)]; }
         method getSubtitleIcon() -> integer {
             if (front < 0 || !frontSubtitleIcon) { return 0; }
             return image[this*16+(front*TIPV2_BLOCKS+2)];
@@ -172,13 +173,13 @@ library TooltipV2 requires TooltipV2Skin, TooltipV2Grid, Hardware, UIUtils {
         private method refreshVisibility() {
             boolean state = wanted && front >= 0;
             if (front >= 0 && state != visible) {
-                DzFrameSetAlpha(bank[this*2+front],0);
                 if (state) {
                     DzFrameSetAlpha(bank[this*2+front],255);
                     if (frontRules > 0) { DzFrameSetAlpha(decoration[this*8+front*4],173); }
                     if (frontRules > 1) { DzFrameSetAlpha(decoration[this*8+front*4+1],115); }
+                    if (frontRules > 2) { DzFrameSetAlpha(decoration[this*8+front*4+2],115); }
                     if (gridModel != 0) { gridModel.restoreAlpha(front); }
-                }
+                } else { DzFrameSetAlpha(bank[this*2+front],0); }
             }
             visible = state;
         }
@@ -211,7 +212,7 @@ library TooltipV2 requires TooltipV2Skin, TooltipV2Grid, Hardware, UIUtils {
             for (0 <= i < blocks) { value[this*TIPV2_BLOCKS+i] = null; texture[this*TIPV2_BLOCKS+i] = null; }
             for (0 <= i < metaCount) { metaValue[this*3+i] = null; metaPath[this*3+i] = null; }
             if (gridBlock >= 0) { gridModel.reset(1,0.025); }
-            gridBlock = -1; metaCount = 0; blocks = 0; compact = false; sectioned = false; headerIcon = "";
+            gridBlock = -1; formulaBlock = -1; metaCount = 0; blocks = 0; compact = false; sectioned = false; headerIcon = "";
         }
         // Hub 借出槽位时重置模型与默认值，保留前台，不通过 setter 连续排队。
         method resetForReuse() {
@@ -297,12 +298,19 @@ library TooltipV2 requires TooltipV2Skin, TooltipV2Grid, Hardware, UIUtils {
         method setFooter(string text) -> thistype {
             if (this.isExist() && sectioned) { this.setText(3,text); } return this;
         }
+        // 公式块按需借用，保留原有正文、页脚和追加网格的索引。
+        method setFormula(string text) -> thistype {
+            if (!sectioned || !this.isExist()) { return this; }
+            if (formulaBlock >= 0) { return this.setText(formulaBlock,text); }
+            if (text != "" && text != null) { formulaBlock = this.addText(text); }
+            return this;
+        }
         private method hasHeaderIcon() -> boolean { return sectioned && headerIcon != "" && headerIcon != null; }
         private method iconGap(integer i) -> real {
             if (sectioned && i == 2) { return TIPV2_META_GAP; } return 0.004;
         }
         private method activeBlock(integer i) -> boolean {
-            return (i == 2 && metaCount > 0) || !sectioned || (i != 2 && i != 3) || (value[this*TIPV2_BLOCKS+(i)] != "" && value[this*TIPV2_BLOCKS+(i)] != null);
+            return (i == 2 && metaCount > 0) || !sectioned || (i != 2 && i != 3 && i != formulaBlock) || (value[this*TIPV2_BLOCKS+(i)] != "" && value[this*TIPV2_BLOCKS+(i)] != null);
         }
         private method placeDecoration(integer part, string path, real x, real y, real w, real h, integer alpha) {
             integer back = 1-IMaxBJ(0,front);
@@ -470,7 +478,10 @@ library TooltipV2 requires TooltipV2Skin, TooltipV2Grid, Hardware, UIUtils {
                 if (this.activeBlock(2)) { headerHeight += TIPV2_SUBTITLE_GAP+measuredHeight[this*TIPV2_METRICS+(2)]; }
                 if (this.hasHeaderIcon()) { headerHeight = RMaxBJ(headerHeight,TIPV2_HEADER_ICON); }
                 sum = headerHeight+TIPV2_RULE_SPAN+measuredHeight[this*TIPV2_METRICS+(0)];
-                for (4 <= i < blocks) { sum += 0.004+measuredHeight[this*TIPV2_METRICS+(i)]; }
+                for (4 <= i < blocks) {
+                    if (i != formulaBlock) { sum += TIPV2_BLOCK_GAP+measuredHeight[this*TIPV2_METRICS+i]; }
+                    else if (this.activeBlock(i)) { sum += TIPV2_RULE_SPAN+measuredHeight[this*TIPV2_METRICS+i]; }
+                }
                 if (this.activeBlock(3)) { sum += TIPV2_RULE_SPAN+measuredHeight[this*TIPV2_METRICS+(3)]; }
             } else if (blocks > 1) { sum += (blocks-1)*0.004; }
             if (!compact) { maxWidth = layoutContentWidth*scale; }
@@ -518,9 +529,7 @@ library TooltipV2 requires TooltipV2Skin, TooltipV2Grid, Hardware, UIUtils {
             real headerX = x;
             real y = -0.0075;
             if (this.hasHeaderIcon()) {
-                // 外框40px，内部图标留2px边；切图沿用LuaLib原始资产。
-                this.placeDecoration(3,"ui\\tooltip-v2\\icon-frame.blp",x,y,TIPV2_HEADER_ICON*scale,TIPV2_HEADER_ICON,255);
-                this.placeDecoration(2,headerIcon,x+TIPV2_ICON_INSET*scale,y-TIPV2_ICON_INSET,TIPV2_ICON_INNER*scale,TIPV2_ICON_INNER,255);
+                this.placeDecoration(3,headerIcon,x,y,TIPV2_HEADER_ICON*scale,TIPV2_HEADER_ICON,255);
                 headerX += TIPV2_HEADER_ADVANCE*scale;
             }
             this.placeBlock(1,headerX,y);
@@ -529,10 +538,23 @@ library TooltipV2 requires TooltipV2Skin, TooltipV2Grid, Hardware, UIUtils {
             this.placeDecoration(0,"ui\\tooltip-v2\\divider.blp",x,y,layoutContentWidth*scale,TIPV2_RULE_HEIGHT,173);
             y = y - TIPV2_RULE_AFTER;
             this.placeBlock(0,x,y); y = y - measuredHeight[this*TIPV2_METRICS+(0)];
-            for (i = blocks-1; i >= 4; i -= 1) { y = y - 0.004; this.placeBlock(i,x,y); y = y - measuredHeight[this*TIPV2_METRICS+(i)]; }
+            for (i = blocks-1; i >= 4; i -= 1) {
+                if (i != formulaBlock) {
+                    y = y - TIPV2_BLOCK_GAP; this.placeBlock(i,x,y); y = y - measuredHeight[this*TIPV2_METRICS+i];
+                }
+            }
+            frontRules = 1;
+            if (formulaBlock >= 0 && this.activeBlock(formulaBlock)) {
+                y = y - TIPV2_RULE_TOP;
+                this.placeDecoration(frontRules,"ui\\tooltip-v2\\divider.blp",x,y,layoutContentWidth*scale,TIPV2_RULE_HEIGHT,115);
+                frontRules += 1;
+                y = y - TIPV2_RULE_AFTER; this.placeBlock(formulaBlock,x,y);
+                y = y - measuredHeight[this*TIPV2_METRICS+formulaBlock];
+            }
             if (this.activeBlock(3)) {
                 y = y - TIPV2_RULE_TOP;
-                this.placeDecoration(1,"ui\\tooltip-v2\\divider.blp",x,y,layoutContentWidth*scale,TIPV2_RULE_HEIGHT,115);
+                this.placeDecoration(frontRules,"ui\\tooltip-v2\\divider.blp",x,y,layoutContentWidth*scale,TIPV2_RULE_HEIGHT,115);
+                frontRules += 1;
                 y = y - TIPV2_RULE_AFTER; this.placeBlock(3,x,y);
             }
         }
@@ -559,11 +581,10 @@ library TooltipV2 requires TooltipV2Skin, TooltipV2Grid, Hardware, UIUtils {
             frontIcon = false; frontSubtitleIcon = false;
 #endif
             if (sectioned) {
-                this.placeSections(); frontRules = 1;
+                this.placeSections();
 #if CURRENT_BUILD_VERSION == VERSION_UNITTEST
                 frontIcon = this.hasHeaderIcon(); frontSubtitleIcon = metaCount == 0 && this.activeBlock(2) && iconSize[this*TIPV2_BLOCKS+(2)] > 0;
 #endif
-                if (this.activeBlock(3)) { frontRules = 2; }
             }
             skin[this*2+(back)].layout(compact,nextWidth,nextHeight,scale);
             if (front >= 0) { DzFrameSetAlpha(bank[this*2+(front)],0); }
@@ -605,7 +626,7 @@ library TooltipV2 requires TooltipV2Skin, TooltipV2Grid, Hardware, UIUtils {
             integer i;
             this = allocate(); if (this == 0) { return 0; }
             count += 1; live[count] = this; slot = count;
-            sectioned = false; headerIcon = ""; frontRules = 0; queued = false; metaCount = 0; gridModel = 0; gridBlock = -1;
+            sectioned = false; headerIcon = ""; frontRules = 0; queued = false; metaCount = 0; gridModel = 0; gridBlock = -1; formulaBlock = -1;
 #if CURRENT_BUILD_VERSION == VERSION_UNITTEST
             frontIcon = false; frontSubtitleIcon = false; frontBlocks = 0; frontMetaCount = 0;
 #endif
@@ -632,7 +653,7 @@ library TooltipV2 requires TooltipV2Skin, TooltipV2Grid, Hardware, UIUtils {
             integer index;
             this.cancelPending(); revision += 1; wanted = false;
             if (gridModel != 0) { gridModel.destroy(); gridModel = 0; }
-            gridBlock = -1;
+            gridBlock = -1; formulaBlock = -1;
             for (0 <= b < 2) {
                 for (0 <= i < metaUsed[this*2+b]) {
                     index = this*6+b*3+i;

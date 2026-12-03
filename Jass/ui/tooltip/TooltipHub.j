@@ -75,12 +75,7 @@ library TooltipHub requires TooltipV2, Hardware, FrameCoordinates {
         static method owns(integer source) -> boolean { return source != 0 && source == owner; }
         // 立即撤销所有权，绘制前再隐藏；同帧 enter(B) 可接住前台，迟到 leave(A) 无效。
         static method hideByOwner(integer source) {
-            if (source != 0 && source == owner) { owner = 0; leaving = true; }
-        }
-        // 供保留旧外观的独立非 Tooltip 控件借用原生避让；不创建池内卡片。
-        static method reserveNative(integer source) {
-            if (source == 0) { return; }
-            hideAll(); owner = source; nativeAvoid(true);
+            if (source != 0 && source == owner) { owner = 0; building = false; leaving = true; }
         }
         // 每次从默认样式开始；同一 owner 重绘时保留已提交图像直至新内容就绪。
         static method begin(integer source) -> boolean {

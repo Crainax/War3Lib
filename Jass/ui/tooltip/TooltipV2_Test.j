@@ -26,6 +26,7 @@ library UTTooltipV2 requires TooltipHub, UnitTestFramwork {
     private integer poolRoot;
     private integer gridBlock;
     private integer gridImage;
+    private real longCaptionHeight;
     private integer hubDraws;
     private integer oldVersion;
     private integer oldId;
@@ -93,13 +94,14 @@ library UTTooltipV2 requires TooltipHub, UnitTestFramwork {
             check(a.getHeight()<oldHeight,"footer removal shrinks card");
             a.layoutText("五十格网格","容量覆盖","每张卡只拥有一个网格，保留全部愿望单内容。");
             gridBlock=a.addGrid(5,0.022);
-            for (0 <= i < 50) { check(a.addGridCell(gridBlock,"ReplaceableTextures\\CommandButtons\\BTNBlink.blp","",ModuloInteger(i,2)==0),"grid cell "+I2S(i)); }
+            for (0 <= i < 50) { check(a.addGridCell(gridBlock,"ReplaceableTextures\\CommandButtons\\BTNBlink.blp",S3(i==0,"长名字需要折成多行用于测试高度缓存",""),ModuloInteger(i,2)==0),"grid cell "+I2S(i)); }
             check(!a.addGridCell(gridBlock,"","",true),"grid rejects fifty-first cell");
             check(a.addGrid(2,0.02)==-1,"card rejects duplicate grid block");
         } else if (stepIndex == 8) {
             dimensions(a,"fifty-grid"); check(a.getGridIcon(4,49)!=0,"last of fifty icons rendered");
             check(a.getHeight()<0.58,"fifty cell grid fits screen");
             gridImage=a.getGridIcon(4,0);
+            longCaptionHeight=DzFrameGetRealHeight(a.getGridCaption(4,0));
             check(DzFrameGetAlpha(a.getGridShadow(4,1))==255 && DzFrameGetAlpha(a.getGridShadow(4,0))==0,"grid ownership shadows");
             check(DzFrameGetParent(a.getGridShadow(4,1))==a.getGridIcon(4,1),"shadow belongs to icon");
             a.layoutText("纯文本","","切换后不应残留网格。");
@@ -110,7 +112,7 @@ library UTTooltipV2 requires TooltipHub, UnitTestFramwork {
             a.addGridCell(gridBlock,"ReplaceableTextures\\CommandButtons\\BTNBlink.blp","短说明",false);
         } else if (stepIndex == 10) {
             dimensions(a,"grid-reuse"); check(a.getGridIcon(4,0)==gridImage && a.getRoot()==stableRoot,"grid and root reused");
-            check(DzFrameGetRealHeight(a.getGridCaption(4,0))>0.001,"grid caption measured");
+            check(DzFrameGetRealHeight(a.getGridCaption(4,0))>0.001 && DzFrameGetRealHeight(a.getGridCaption(4,0))<longCaptionHeight,"short caption shrinks reused frame");
             a.destroy(); a=0;
             check(tooltipV2Grid.liveCount()==0 && tooltipV2.liveCount()==0,"single-card destruction releases grid");
             for (0 <= i < 20) { temp=tooltipV2.create().layoutTitle("待测销毁").show(true); temp.destroy(); }

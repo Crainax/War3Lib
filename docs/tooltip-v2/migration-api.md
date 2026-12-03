@@ -15,6 +15,10 @@ if (tipUI.begin(owner)) {
 
 slot 和 Fill 返回值都是借用，不能保存为模块 static tooltip，不能 destroy。离开用当前事件对应的 owner 调用 `tipUI.hideByOwner(owner)`；关闭或翻页遍历自己控件的 owner，不能 hideAll 误关其他面板。
 
+## 技能公式与范围
+
+技能卡的范围图标读取 `SPELL_BASE_DAMAGE_RANGE_KEY`。同步初始化写入技能的初始伤害范围；查不到范围时省略该图标。公式读取 `SPELL_FORMULA_TYPE_KEY` 与当前等级的系数表，用 `setFormula(text)` 放在正文和 `setFooter(text)` 之间。公式和页脚各自按需显示淡分隔线。
+
 ## 新工厂
 
 - `FillAbilityTooltip(tooltipV2 tip, integer abilityID, integer abilityLevel, integer limitLevel, string subtitle, string extraDesc, integer hotkeyID) -> tooltipV2`：图标/等级标题/描述，按物编等级读取蓝耗、冷却、施法距离或影响区域，最多三组 MetaRow。突破与额外说明进入 footer；原 subtitle 有条件说明时在 MetaRow 出现后转 footer，避免丢失。
@@ -40,7 +44,6 @@ slot 和 Fill 返回值都是借用，不能保存为模块 static tooltip，不
 
 ## 独立控件与对话框
 
-- `tipUI.reserveNative(owner)`：仅借用原生Tooltip避让，不分配卡片；用于用户要求保留外观的天赋已学列表等独立控件。关闭仍为hideByOwner，不能clear全局会话。
 - `uidialog.getItemFrame(pos)`：仅本地借用当前页对应按钮，位置不在当前页/实例失效时返回0。同步点击后的本地显示使用这个入口，不能读取旧GetUIDialogFrameAsync上下文。关闭/翻页/刷新先补发带真实按钮帧的leave。
 - `GetMopupIconFrameAsync()`：扫荡图标enter/leave回调内借用；无效数据返回0。
 

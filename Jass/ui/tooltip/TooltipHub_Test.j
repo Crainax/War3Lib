@@ -8,7 +8,6 @@
 library UTTooltipHub requires HeroSelector,UIDialog,TooltipHub,Selector,Museum,SevenDaySign,SpellUtils,UnitTestFramwork {
     private dialogData dialog;
     private uidialog dialogUI;
-    private integer allocatedBefore;
     private selectData data;
     private selector selection;
     private cardSelector cards;
@@ -180,15 +179,19 @@ library UTTooltipHub requires HeroSelector,UIDialog,TooltipHub,Selector,Museum,S
                 selection.destroy(); data.uiSelector=0; selection=0;
                 check(tipUI.getOwner()==0,"destroy clears panel-anchored pair");
             } else if (stage==18) {
-                allocatedBefore=tipUI.getAllocatedCount();
-                tipUI.reserveNative(firstOwner);
-                check(tipUI.owns(firstOwner) && tipUI.isNativeHidden(),"independent control reserves native tooltip");
-                check(tipUI.getAllocatedCount()==allocatedBefore && !tip.isShown(),"native reservation creates no tooltip root");
-                tipUI.onUpdate(); tipUI.hideByOwner(otherOwner);
-                check(tipUI.owns(firstOwner) && tipUI.isNativeHidden(),"foreign leave preserves native reservation");
-                tip=tipUI.showTitle(otherOwner,"替换独立控件占用");
+                tipUI.begin(firstOwner); tip = tipUI.slot(0);
+                tipUI.hideByOwner(firstOwner);
+                check(tipUI.slot(1)==0,"cancelled build refuses further slots");
+                tipUI.commit();
+                check(tipUI.getOwner()==0,"cancelled build cannot commit");
+                tipUI.begin(otherOwner);
+                tip=tipUI.slot(0).layoutText("替换卡","","正文").setFormula("公式").setFooter("页脚");
+                tipUI.commit();
             } else if (stage==19) {
-                ready("card replaces native reservation");
+                ready("card replaces cancelled build");
+                check(tip.getDividerCount()==3,"formula and footer each have a divider");
+                tip.show(false); tip.show(true);
+                check(DzFrameGetAlpha(tip.getDivider(1))==115 && DzFrameGetAlpha(tip.getDivider(2))==115,"both secondary divider alphas restored");
                 tipUI.hideByOwner(firstOwner);
                 check(tipUI.owns(otherOwner),"late reserved owner leave preserves replacement");
                 tipUI.hideByOwner(otherOwner);

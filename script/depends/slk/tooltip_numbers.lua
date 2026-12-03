@@ -1,11 +1,11 @@
 -- Tooltip静态数值：SLK仅有1~4级，高等级沿用第4级，W3A按等级覆盖。
 -- 只在Lua初始化时解析地图数据；查询不创建句柄，也不修改游戏技能。
 local M = {}
-local fields = {amcs = 'Cost', acdn = 'Cool', aran = 'Rng', aare = 'Area', alev = 'levels'}
+local fields = {amcs = 'Cost', acdn = 'Cool', aran = 'Rng', aare = 'Area', alev = 'levels', aub1 = 'Ubertip', utub = 'Ubertip'}
 
 ---@param buffer string|nil # 地图内war3map.w3a，缺失表示没有对象覆盖
 ---@return table<integer, table>
-function M.parse(buffer)
+function M.parse(buffer, simple_object)
     local objects = {}
     if not buffer then
         return objects
@@ -46,8 +46,11 @@ function M.parse(buffer)
                 for _ = 1, changes do
                     local field = fields[read('c4')]
                     local kind = read('i4')
-                    local level = math.max(1, read('i4'))
-                    read('i4') -- 数据列，仅Data字段使用
+                    local level = 1
+                    if not simple_object then
+                        level = math.max(1, read('i4'))
+                        read('i4') -- W3A 等级和数据列，W3T 无这两列
+                    end
                     if kind < 0 or kind > 3 then
                         -- 未知类型没有可靠字节边界，不能猜长度继续；保留此前完整对象。
                         warn('unsupported value type ' .. kind .. ', stop at object ' .. id)
@@ -55,7 +58,10 @@ function M.parse(buffer)
                     end
                     local value = read(kind == 0 and 'i4' or kind == 3 and 'z' or 'f')
                     read('c4')
-                    if field then
+                    if field == 'Ubertip' and kind == 3 then
+                        object.Ubertip = object.Ubertip or {}
+                        object.Ubertip[level] = value
+                    elseif field then
                         local number = tonumber(value)
                         if not number or number ~= number or math.abs(number) == math.huge then
                             warn('skip nonnumeric ' .. field .. ' on object ' .. id)

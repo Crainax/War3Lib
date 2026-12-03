@@ -34,7 +34,7 @@ owner 通常为当前图标或按钮帧。Xlimon 原生物品/命令栏由 Nativ
 - `placeNearFrame(frame,preferAbove)`：优先图标上方或侧边，自动翻侧和整组夹紧。
 - `placeNearFrameInPanel(frame,panel)`：Selector图标上方优先，多卡或上方不足时以面板左右侧底对齐。
 - `setPosition(right,edge,top)`：显式根帧位置；默认间距 0.012，横向按画布比例缩放。
-- 原生避让/归位由 Hub 管理。保留旧外观的独立控件可 `reserveNative(owner)`，不创建V2卡，关闭仍用 `hideByOwner`。
+- 原生避让/归位由 Hub 管理。
 
 完整参数见 `references/tooltip-api.md`，实例见 `references/tooltip-patterns.md`。新增能力的只读测试接口须用 `#if CURRENT_BUILD_VERSION == VERSION_UNITTEST`，不得依赖 `#ifdef VERSION_UNITTEST`。硬件update/resize只在库onInit同步注册。
 
