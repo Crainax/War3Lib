@@ -37,7 +37,23 @@ abilities[1] = {levels = 3, Area = '"0","350","700"'}
 check(1, 'Area', 2, 350)
 abilities[1] = {levels = 20, Cost1 = 100} -- 第4级缺省0，不能回退第1级
 check(1, 'Cost', 10, 0)
-assert(next(numbers.parse(nil)) == nil)
-assert(not pcall(numbers.parse, packed:sub(1, -3)))
-assert(not pcall(numbers.parse, string.pack('<i4', 3)))
-print('PASS: tooltip_numbers ' .. checks .. ' values, absent/truncated/version validation')
+local function verify(value, label)
+    assert(value, label)
+    checks = checks + 1
+end
+verify(next(numbers.parse(nil)) == nil, 'missing W3A falls back to SLK')
+verify(next(numbers.parse('')) == nil, 'empty W3A does not raise')
+verify(next(numbers.parse(string.pack('<i4', 3))) == nil, 'unsupported version falls back')
+local partial = numbers.parse(packed:sub(1, -3))
+verify(partial[raw_id('A001')].Cost[10] == 0, 'truncated tail retains preceding complete object')
+verify(partial[raw_id('A002')] == nil, 'truncated object is not published')
+verify(numbers.parse(packed .. 'trailing')[raw_id('A002')].Area[6] == 900, 'trailing bytes preserve parsed table')
+local original = string.pack('<i4i4c4c4i4', 2, 1, 'A001', '\0\0\0\0', 3) .. original_changes
+local unknown = original .. string.pack('<i4c4c4i4c4i4i4i4', 1, 'A001', 'A002', 1, 'amcs', 9, 1, 0)
+verify(numbers.parse(unknown)[raw_id('A001')].Cost[10] == 0, 'unknown type preserves preceding objects')
+local nonnumeric = string.pack('<i4i4c4c4i4', 2, 1, 'A001', '\0\0\0\0', 2)
+    .. change('amcs', 3, 10, 'bad') .. change('acdn', 1, 10, 3.5) .. string.pack('<i4', 0)
+local skipped = numbers.parse(nonnumeric)[raw_id('A001')]
+verify(skipped.Cost == nil and skipped.Cool[10] == 3.5, 'skip malformed numeric entry and keep later valid field')
+verify(next(numbers.parse(string.pack('<i4i4', 2, -1))) == nil, 'negative count does not raise')
+print('PASS: tooltip_numbers ' .. checks .. ' values and graceful malformed-input cases')

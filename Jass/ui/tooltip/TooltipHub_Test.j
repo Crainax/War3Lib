@@ -13,6 +13,10 @@ library UTTooltipHub requires HeroSelector,UIDialog,TooltipHub,Selector,Museum,S
     private selector selection;
     private cardSelector cards;
     private tooltipV2 tip;
+    private tooltipV2 side;
+    private tooltipV2 lower;
+    private integer coreIdle;
+    private integer hubIdle;
     private timer clock;
     private integer stage = 0;
     private integer checks = 0;
@@ -65,7 +69,7 @@ library UTTooltipHub requires HeroSelector,UIDialog,TooltipHub,Selector,Museum,S
             } else if (stage==2) {
                 ready("selector second item");
                 click(selection.testHoverFrame(-2));
-                check(tipUI.getOwner()==0 && !tip.isShown(),"next page clears current owner");
+                check(tipUI.getOwner()==0,"next page revokes current owner before render");
                 enter(selection.testHoverFrame(1));
                 check(enteredPos==13,"next page callback uses rebound item");
             } else if (stage==3) {
@@ -188,7 +192,7 @@ library UTTooltipHub requires HeroSelector,UIDialog,TooltipHub,Selector,Museum,S
                 tipUI.hideByOwner(firstOwner);
                 check(tipUI.owns(otherOwner),"late reserved owner leave preserves replacement");
                 tipUI.hideByOwner(otherOwner);
-                check(!tipUI.isNativeHidden(),"reservation replacement restores native home");
+                check(tipUI.getOwner()==0,"leave revokes owner immediately, visual cleanup deferred to draw");
                 dialogUI=uidialog.create(Player(0),dialog); dialog.uiDialog=dialogUI;
                 enter(dialogUI.getItemFrame(1)); firstOwner=enteredFrame;
                 check(GetUIDialogFrameAsync()==0,"dialog borrowed frame cleared after enter");
@@ -244,10 +248,10 @@ library UTTooltipHub requires HeroSelector,UIDialog,TooltipHub,Selector,Museum,S
             } else if (stage==27) {
                 tipUI.begin(otherOwner);
                 tip=tipUI.slot(0).layoutText("50格愿望单","容量回归","保留全部五十个目标图标。");
+                check(tip.addGrid(5,0.022)==4,"single grid allocated");
             } else if (stage>=28 && stage<=37) {
                 // 每次只填一行，避免测试日志及面板构造合计触及JASS执行上限。
-                block=tip.addGrid(5,0.022);
-                check(block>=0,"50 grid row allocated");
+                block=4;
                 for (0 <= i < 5) { check(tip.addGridCell(block,art,"",ModuloInteger(i,2)==0),"50 grid cell added"); }
                 if (stage==37) {
                     tip.setFooter("完整网格应保持在屏幕内，文本及三切片不得裁切。");
@@ -255,14 +259,55 @@ library UTTooltipHub requires HeroSelector,UIDialog,TooltipHub,Selector,Museum,S
                 }
             } else if (stage==38) {
                 ready("fifty cell grid");
-                check(tipUI.getHeight()<0.58 && tip.getGridIcon(4,0)!=0 && tip.getGridIcon(13,4)!=0,"all fifty grid cells fit viewport");
+                check(tipUI.getHeight()<0.58 && tip.getGridIcon(4,0)!=0 && tip.getGridIcon(4,49)!=0,"all fifty grid cells fit viewport");
                 if (failures==0) { ClearTextMessages(); Trace("[TIPCOMP_READY] fifty-grid"); }
             } else if (stage==39) {
                 tipUI.hideAll();
                 check(!tip.isShown() && tipUI.getOwner()==0,"final cleanup hides pool");
+                tipUI.begin(3001); tip=tipUI.slot(0).layoutCard(art,"双卡主卡","","定宽正文");
+                side=tipUI.slot(1).layoutText("副卡","","两行说明|n第二行"); tipUI.commit();
+                check(tipUI.isNativeHidden() && DzFrameGetPointX(DzFrameGetTooltip(),ANCHOR_BOTTOMRIGHT)==0,"native avoided in commit frame");
+            } else if (stage==40) {
+                ready("pair main"); check(side.isReady() && side.isShown(),"pair side ready together");
+                check(RAbsBJ(tipUI.getWidth()-tip.getWidth()-side.getWidth()-0.012*tip.getScaleX())<0.0001,"pair width includes exact gap");
+                check(RAbsBJ(DzFrameGetPointX(side.getRoot(),ANCHOR_BOTTOMRIGHT)-DzFrameGetPointX(tip.getRoot(),ANCHOR_BOTTOMRIGHT)+tip.getWidth()+0.012*tip.getScaleX())<0.0001,"pair uses stable absolute roots");
+                tipUI.begin(3002); tip=tipUI.slot(0).layoutText("三卡主卡","","右侧");
+                side=tipUI.slot(1).layoutText("上卡","","左上"); lower=tipUI.slot(2).layoutText("下卡","","左下"); tipUI.commit();
+                check(tip.isShown() && side.isShown(),"same-region owner switch retains fronts");
+            } else if (stage==41) {
+                ready("triple main"); check(side.isReady() && lower.isReady() && lower.isShown(),"three-card barrier");
+                check(RAbsBJ(tipUI.getWidth()-tip.getWidth()-RMaxBJ(side.getWidth(),lower.getWidth())-0.012*tip.getScaleX())<0.0001,"triple occupies two columns");
+                check(RAbsBJ(DzFrameGetPointY(side.getRoot(),ANCHOR_BOTTOMRIGHT)-DzFrameGetPointY(lower.getRoot(),ANCHOR_BOTTOMRIGHT)-lower.getHeight()-0.012)<0.0001,"left cards stack without overlap");
+                tip=tipUI.showText(3003,"单卡替换","","未借出的副卡应当关闭。");
+                check(!side.isShown() && !lower.isShown(),"switch to single hides excess slots immediately");
+                tipUI.hideByOwner(3002); check(tipUI.owns(3003),"late leave cannot revoke new owner");
+            } else if (stage==42) {
+                ready("single replacement"); tipUI.hideByOwner(3003);
+                check(tipUI.getOwner()==0 && tip.isShown() && tipUI.isNativeHidden(),"leave waits one draw for successor");
+                tip=tipUI.showText(3004,"同帧接管","","不恢复原生黑框，也不熄灭旧卡。");
+                check(tip.isShown() && tipUI.isNativeHidden(),"same-frame enter cancels deferred leave");
+            } else if (stage==43) {
+                ready("leave-enter handoff"); tipUI.hideByOwner(3004);
+            } else if (stage==44) {
+                check(!tip.isShown() && !tipUI.isNativeHidden(),"true leave hides at next draw");
+                check(RAbsBJ(DzFrameGetPointX(DzFrameGetTooltip(),ANCHOR_BOTTOMRIGHT)-0.8)<0.0001,"native home restored after true leave");
+                tipUI.begin(3005); tip=tipUI.slot(0).layoutText("顶部主卡","","主卡正文");
+                side=tipUI.slot(1).layoutText("顶部副卡","","上方"); lower=tipUI.slot(2).layoutText("下方副卡","","下方");
+                tip.setScaleX(0.75); side.setScaleX(0.75); lower.setScaleX(0.75);
+                tipUI.setPosition(0.78,0.55,true); tipUI.commit();
+            } else if (stage==45) {
+                ready("top aligned triple");
+                check(RAbsBJ(DzFrameGetPointY(tip.getRoot(),ANCHOR_TOPRIGHT)-DzFrameGetPointY(side.getRoot(),ANCHOR_TOPRIGHT))<0.0001,"main and upper card share top");
+                check(RAbsBJ(DzFrameGetPointY(side.getRoot(),ANCHOR_TOPRIGHT)-side.getHeight()-0.012-DzFrameGetPointY(lower.getRoot(),ANCHOR_TOPRIGHT))<0.0001,"lower card follows upper card");
+                check(tipUI.getAllocatedCount()==3,"all scenes reuse exactly three roots");
+                if (failures==0) { ClearTextMessages(); Trace("[TIPCOMP_READY] top-triple"); }
+                coreIdle=tooltipV2.getActiveDraws(); hubIdle=tipUI.getActiveDraws();
+            } else if (stage==46) {
+                check(coreIdle==tooltipV2.getActiveDraws() && hubIdle==tipUI.getActiveDraws(),"idle frames perform zero core or hub traversals");
+                tipUI.hideAll();
             }
         }
-        if (stage==39) {
+        if (stage==46) {
             probe=CreateUnit(Player(PLAYER_NEUTRAL_PASSIVE),'hfoo',0,0,0);
             check(probe!=null,"synchronized unit remains available after local UI");
             Trace("[TIPCOMP_SYNC] unit="+I2S(GetHandleId(probe)));

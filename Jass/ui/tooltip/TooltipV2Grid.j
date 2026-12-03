@@ -28,8 +28,6 @@ library TooltipV2Grid requires UITocInit {
         private static integer parent[];
         static method create() -> thistype {
             thistype this;
-            // 每实例两组32格，最高索引127*64+63=8191；业务只有三个托管根。
-            if (live >= 127) { return 0; }
             this = allocate(); if (this == 0) { return 0; }
             live += 1; size = 0;
             used[this*2] = 0; used[this*2+1] = 0;
@@ -38,14 +36,14 @@ library TooltipV2Grid requires UITocInit {
         }
         method reset(integer cols, real icon) {
             integer i;
-            for (0 <= i < size) { path[this*32+i] = null; caption[this*32+i] = null; }
+            for (0 <= i < size) { path[this*50+i] = null; caption[this*50+i] = null; }
             size = 0; requestedColumns = IMaxBJ(1,IMinBJ(8,cols)); iconSize = RMaxBJ(0.012,RMinBJ(0.05,icon));
         }
         method add(string art, string name, boolean collected) -> boolean {
-            if (size >= 32) { return false; }
+            if (size >= 50) { return false; }
             if (art == "" || art == null) { art = "UI\\Widgets\\EscMenu\\Human\\blank-background.blp"; }
             if (name == null) { name = ""; }
-            path[this*32+size] = art; caption[this*32+size] = name; owned[this*32+size] = collected;
+            path[this*50+size] = art; caption[this*50+size] = name; owned[this*50+size] = collected;
             size += 1; return true;
         }
         // 只准备后备组；前台的文字、阴影和数量在提交前保持不变。
@@ -58,7 +56,7 @@ library TooltipV2Grid requires UITocInit {
             columns = IMaxBJ(1,IMinBJ(requestedColumns,R2I(available/(iconSize*sx+TIPV2_META_GAP*sx))));
             cellWidth = available/columns;
             for (0 <= i < IMaxBJ(n,used[this*2+bank])) {
-                index = this*64+bank*32+i;
+                index = this*100+bank*50+i;
                 if (i < n) {
                     if (image[index] == 0) {
                         image[index] = DzCreateFrameByTagName("BACKDROP","TooltipV2GridIcon",frame,"",0);
@@ -70,15 +68,15 @@ library TooltipV2Grid requires UITocInit {
                         DzFrameSetIgnoreTrackEvents(label[index],true); DzFrameSetPriority(label[index],3);
                         DzFrameSetFont(label[index],"fonts\\YaHeiBold.ttf",0.009,0); DzFrameSetTextAlignment(label[index],9);
                     }
-                    DzFrameShow(image[index],true); DzFrameSetTexture(image[index],path[this*32+i],0);
+                    DzFrameShow(image[index],true); DzFrameSetTexture(image[index],path[this*50+i],0);
                     DzFrameSetSize(image[index],iconSize*scale,iconSize);
-                    DzFrameShow(shadow[index],!owned[this*32+i]);
-                    dim[index] = 255; if (owned[this*32+i]) { dim[index] = 0; }
+                    DzFrameShow(shadow[index],!owned[this*50+i]);
+                    dim[index] = 255; if (owned[this*50+i]) { dim[index] = 0; }
                     DzFrameSetSize(shadow[index],iconSize*scale,iconSize); DzFrameSetAlpha(shadow[index],dim[index]);
-                    DzFrameShow(label[index],caption[this*32+i] != "" && caption[this*32+i] != null);
-                    DzFrameSetText(label[index],caption[this*32+i]);
+                    DzFrameShow(label[index],caption[this*50+i] != "" && caption[this*50+i] != null);
+                    DzFrameSetText(label[index],caption[this*50+i]);
                     DzFrameSetTextColor(label[index],0xff8a9496);
-                    if (owned[this*32+i]) { DzFrameSetTextColor(label[index],0xffe4eceb); }
+                    if (owned[this*50+i]) { DzFrameSetTextColor(label[index],0xffe4eceb); }
                     DzFrameClearAllPoints(label[index]); DzFrameSetPoint(label[index],ANCHOR_TOPLEFT,frame,ANCHOR_TOPLEFT,0,0);
                     DzFrameSetSize(label[index],RMaxBJ(0.006*scale,cellWidth-TIPV2_META_GAP*scale),0);
                 } else {
@@ -94,16 +92,16 @@ library TooltipV2Grid requires UITocInit {
             real h;
             boolean valid = true;
             height = 0;
-            for (0 <= i < rows) { rowHeight[this*32+i] = iconSize; }
+            for (0 <= i < rows) { rowHeight[this*50+i] = iconSize; }
             for (0 <= i < size) {
-                if (caption[this*32+i] != "" && caption[this*32+i] != null) {
-                    h = DzFrameGetRealHeight(label[this*64+bank*32+i]);
+                if (caption[this*50+i] != "" && caption[this*50+i] != null) {
+                    h = DzFrameGetRealHeight(label[this*100+bank*50+i]);
                     if (h <= 0.00001) { valid = false; }
                     row = i/columns;
-                    rowHeight[this*32+row] = RMaxBJ(rowHeight[this*32+row],iconSize+3*TIPV2_PX+h);
+                    rowHeight[this*50+row] = RMaxBJ(rowHeight[this*50+row],iconSize+3*TIPV2_PX+h);
                 }
             }
-            for (0 <= i < rows) { height += rowHeight[this*32+i]; }
+            for (0 <= i < rows) { height += rowHeight[this*50+i]; }
             if (rows > 1) { height += (rows-1)*TIPV2_BLOCK_GAP; }
             height = RMaxBJ(0.001,height);
             return valid;
@@ -116,8 +114,8 @@ library TooltipV2Grid requires UITocInit {
             integer col;
             real px;
             for (0 <= i < size) {
-                col = ModuloInteger(i,columns); index = this*64+bank*32+i;
-                if (i > 0 && col == 0) { y = y-rowHeight[this*32+i/columns-1]-TIPV2_BLOCK_GAP; }
+                col = ModuloInteger(i,columns); index = this*100+bank*50+i;
+                if (i > 0 && col == 0) { y = y-rowHeight[this*50+i/columns-1]-TIPV2_BLOCK_GAP; }
                 px = x+col*cellWidth;
                 DzFrameClearAllPoints(image[index]); DzFrameSetPoint(image[index],ANCHOR_TOPLEFT,parent[this*2+bank],ANCHOR_TOPLEFT,px,y);
                 DzFrameClearAllPoints(shadow[index]); DzFrameSetPoint(shadow[index],ANCHOR_TOPLEFT,image[index],ANCHOR_TOPLEFT,0,0);
@@ -127,21 +125,21 @@ library TooltipV2Grid requires UITocInit {
         // 父帧重新显示会覆盖子帧 alpha，使用提交银行的快照恢复灰态。
         method restoreAlpha(integer bank) {
             integer i;
-            for (0 <= i < shown[this*2+bank]) { DzFrameSetAlpha(shadow[this*64+bank*32+i],dim[this*64+bank*32+i]); }
+            for (0 <= i < shown[this*2+bank]) { DzFrameSetAlpha(shadow[this*100+bank*50+i],dim[this*100+bank*50+i]); }
         }
 #if CURRENT_BUILD_VERSION == VERSION_UNITTEST
         static method liveCount() -> integer { return live; }
         method getImage(integer bank, integer i) -> integer {
             if (bank < 0 || i < 0 || i >= shown[this*2+bank]) { return 0; }
-            return image[this*64+bank*32+i];
+            return image[this*100+bank*50+i];
         }
         method getCaption(integer bank, integer i) -> integer {
             if (bank < 0 || i < 0 || i >= shown[this*2+bank]) { return 0; }
-            return label[this*64+bank*32+i];
+            return label[this*100+bank*50+i];
         }
         method getShadow(integer bank, integer i) -> integer {
             if (bank < 0 || i < 0 || i >= shown[this*2+bank]) { return 0; }
-            return shadow[this*64+bank*32+i];
+            return shadow[this*100+bank*50+i];
         }
 #endif
         method onDestroy() {
@@ -150,13 +148,13 @@ library TooltipV2Grid requires UITocInit {
             integer index;
             for (0 <= bank < 2) {
                 for (0 <= i < used[this*2+bank]) {
-                    index = this*64+bank*32+i;
+                    index = this*100+bank*50+i;
                     DzDestroyFrame(shadow[index]); DzDestroyFrame(image[index]); DzDestroyFrame(label[index]);
                     image[index] = 0; label[index] = 0; shadow[index] = 0;
                 }
                 used[this*2+bank] = 0; shown[this*2+bank] = 0; parent[this*2+bank] = 0;
             }
-            for (0 <= i < size) { path[this*32+i] = null; caption[this*32+i] = null; }
+            for (0 <= i < size) { path[this*50+i] = null; caption[this*50+i] = null; }
             size = 0; live -= 1;
         }
     }

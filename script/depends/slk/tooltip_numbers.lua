@@ -11,42 +11,74 @@ function M.parse(buffer)
         return objects
     end
     local position = 1
+    local function warn(message)
+        print(('[tooltip_numbers] W3A offset %d: %s'):format(position, message))
+    end
     local function read(format)
         local value
         value, position = string.unpack('<' .. format, buffer, position)
         return value
     end
-    local version = read('i4')
-    assert(version == 1 or version == 2, 'Tooltip W3A version unsupported: ' .. version)
-    for _ = 1, 2 do
-        local count = read('i4')
-        for _ = 1, count do
-            local parent = string.unpack('>I4', read('c4'))
-            local id = string.unpack('>I4', read('c4'))
-            if id == 0 then
-                id = parent
+    local function parse_objects()
+        local version = read('i4')
+        if version ~= 1 and version ~= 2 then
+            warn('unsupported version ' .. version .. ', use SLK values')
+            return
+        end
+        for _ = 1, 2 do
+            local count = read('i4')
+            if count < 0 then
+                warn('negative object count, stop parsing')
+                return
             end
-            local object = {parent = parent}
-            objects[id] = object
-            local changes = read('i4')
-            for _ = 1, changes do
-                local field = fields[read('c4')]
-                local kind = read('i4')
-                local level = math.max(1, read('i4'))
-                read('i4') -- 数据列，仅Data字段使用
-                assert(kind >= 0 and kind <= 3, 'Tooltip W3A value type unsupported')
-                local value = read(kind == 0 and 'i4' or kind == 3 and 'z' or 'f')
-                read('c4')
-                if field == 'levels' then
-                    object.levels = value
-                elseif field then
-                    object[field] = object[field] or {}
-                    object[field][level] = value
+            for _ = 1, count do
+                local parent = string.unpack('>I4', read('c4'))
+                local id = string.unpack('>I4', read('c4'))
+                if id == 0 then
+                    id = parent
                 end
+                local object = {parent = parent}
+                local changes = read('i4')
+                if changes < 0 then
+                    warn('negative change count, stop parsing')
+                    return
+                end
+                for _ = 1, changes do
+                    local field = fields[read('c4')]
+                    local kind = read('i4')
+                    local level = math.max(1, read('i4'))
+                    read('i4') -- 数据列，仅Data字段使用
+                    if kind < 0 or kind > 3 then
+                        -- 未知类型没有可靠字节边界，不能猜长度继续；保留此前完整对象。
+                        warn('unsupported value type ' .. kind .. ', stop at object ' .. id)
+                        return
+                    end
+                    local value = read(kind == 0 and 'i4' or kind == 3 and 'z' or 'f')
+                    read('c4')
+                    if field then
+                        local number = tonumber(value)
+                        if not number or number ~= number or math.abs(number) == math.huge then
+                            warn('skip nonnumeric ' .. field .. ' on object ' .. id)
+                        elseif field == 'levels' then
+                            object.levels = number
+                        else
+                            object[field] = object[field] or {}
+                            object[field][level] = number
+                        end
+                    end
+                end
+                -- 仅发布完整对象，截断数据不会留下半个覆盖表。
+                objects[id] = object
             end
         end
+        if position ~= #buffer + 1 then
+            warn('ignore trailing bytes: ' .. (#buffer + 1 - position))
+        end
     end
-    assert(position == #buffer + 1, 'Tooltip W3A trailing data')
+    local ok, message = pcall(parse_objects)
+    if not ok then
+        warn('stop malformed data, keep complete objects: ' .. tostring(message))
+    end
     return objects
 end
 

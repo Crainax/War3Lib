@@ -19,7 +19,7 @@ slot 和 Fill 返回值都是借用，不能保存为模块 static tooltip，不
 
 - `FillAbilityTooltip(tooltipV2 tip, integer abilityID, integer abilityLevel, integer limitLevel, string subtitle, string extraDesc, integer hotkeyID) -> tooltipV2`：图标/等级标题/描述，按物编等级读取蓝耗、冷却、施法距离或影响区域，最多三组 MetaRow。突破与额外说明进入 footer；原 subtitle 有条件说明时在 MetaRow 出现后转 footer，避免丢失。
 - `FillAbilityResearchTooltip(tooltipV2 tip, integer abilityID, string extraDesc) -> tooltipV2`：复用上述图文/元数据，替换成 Researchtip 和不带等级的标题。
-- `FillEquitTooltip(tooltipV2 tip, item it, integer itemTypeId, integer inputLevel, string title, boolean showPrice, boolean showDescription, string priceLine, string footerLine) -> tooltipV2`：品质/类型副标题、主属性正文，背景描述/花费/附加说明放 footer。真实物品传 it，图鉴预览传 null + typeId。
+- `FillEquitTooltip(tooltipV2 tip, item it, integer itemTypeId, integer inputLevel, string title, boolean showPrice, boolean showDescription, string priceLine, string footerLine) -> tooltipV2`：品质/类型及卖价/结晶副标题、主属性正文，背景描述/升级消耗/附加说明放 footer。真实物品传 it，图鉴预览传 null + typeId。
 - `FillSetTooltip(tooltipV2 tip, player p, integer setId, boolean usePlayerState, boolean showUnlockThreshold) -> tooltipV2`：套装图标/标题/总等级/效果，GridBlock 展示散件。虚拟替代散件保留冥渊啼血图标与名称，未拥有散件由 V2 自己管理灰态。
 - `FillLockedChoiceTooltip(tooltipV2 tip, integer slot, string description) -> tooltipV2`：锁定选项文本卡。
 
@@ -47,13 +47,15 @@ slot 和 Fill 返回值都是借用，不能保存为模块 static tooltip，不
 
 ## 复杂业务迁移补充
 
-- `FillEquitUpgradeTooltip(tip, item, costText)`：借入卡片，当前属性正文、下级属性和唯一一份背景/价格/花费位于次级页脚，调用者负责begin/commit。
+- `FillEquitUpgradeTooltip(tip, item, costText)`：借入卡片，当前与下级属性均在正文，品质/类型/价格在副标题，背景与升级消耗位于次级页脚，调用者负责begin/commit。
 - `GetAbilityExtraTooltipText(unit, abilityID)`：仅返回当前额外属性、不可删除与借用剩余时间快照，不创建帧或注册计时器。镜像/专用天赋把它放入FillAbilityTooltip的extraDesc；普通英雄技能放入slot1窄卡，与slot0新主卡联排。
 - `heroData.argsFrame`：HeroSelector右侧图标及BP区enter/leave回调内借用，结束即归零。刷新右侧数据与关闭会释放相关帧owner。
-- MetaRow会取代纯文本副标题；有装备品质副标题时用addIconLeft展示价格，避免品质丢失。技能三项MetaRow已满时也用图标行显示升级价格。
+- MetaRow会取代纯文本副标题；装备品质/类型和金钱/结晶统一使用纯文本副标题，不调用MetaRow替换品质。技能三项MetaRow已满时也用图标行显示升级价格。
 
 ## 普通技能双新卡（2026-12-03最新约定）
 
 覆盖AbilityTool已登记英雄技能（ISpellMR、ISpell、额外天赋、绑定技能）；普通技能slot0为带图标/等级/MetaRow的主卡，slot1为可选技能额外属性窄卡。等级优先虚拟等级，否则读取实际单位技能等级。镜像与Intelligent专用天赋仍沿用主卡footer和自动施法卡。
 
-`FillCommandAbilityTooltip(tip,abilityID)` 供单级工具技能保留物编Tip标题和Ubertip正文，不把内部极大施法距离或无意义等级暴露给玩家。宠物9个右键提示与竞技场120层起的挑战说明由slot0主卡+slot1附卡组成，两个根帧统一由Hub布局，无需读取原生框宽度。低层竞技场无附卡的原生提示、未接管系统命令/消耗品保持原交互；这些并非“左新右原生”组合。
+`FillCommandAbilityTooltip(tip,abilityID)` 保留物编Tip标题并读取选中单位实际等级的Ubertip正文，仅已注册战斗技能显示非零蓝耗与冷却；工具技能不暴露内部去抖冷却，不把内部极大施法距离或无意义等级暴露给玩家。宠物9个右键提示与竞技场120层起的挑战说明由slot0主卡+slot1附卡组成，两个根帧统一由Hub布局，无需读取原生框宽度。低层竞技场、英雄工具技能和无右键提示的宠物技能由统一命令路由使用图文单卡兜底；原生物品也全部进入统一物品路由。基础命令及空槽的 ID 0 不接管。
+
+装备任一货币达到十亿时，结晶整组移至副标题下一行；头部高度由真实文本测量决定。普通与 Ctrl 升级预览共用该规则。

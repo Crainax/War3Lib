@@ -162,15 +162,13 @@ library ItemBtns requires Hardware,UIHashTable,Icon,UILayer,UnitSelect {
             for(1 <= i <= 6) {
                 slot[i] = DzFrameGetItemBarButton(i - 1);
                 btn = uiBtn.bindCreated(slot[i]);
-                btn.onEnter(function() {
-                    integer frame = DzGetTriggerUIEventFrame();
+                btn.spEnter(function(integer frame) {
                     argsPos = uiHashTable(frame).eventdata.get();
                     isMouseOverItemBar = true;
                     currentHoverPos = argsPos;
                     TriggerEvaluate(trEnter);
                 });
-                btn.onLeave(function() {
-                    integer frame = DzGetTriggerUIEventFrame();
+                btn.spLeave(function(integer frame) {
                     argsPos = uiHashTable(frame).eventdata.get();
                     isMouseOverItemBar = false;
                     currentHoverPos = 0;

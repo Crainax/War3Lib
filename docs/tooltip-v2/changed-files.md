@@ -1,5 +1,7 @@
 # 两仓迁移文件清单
 
+> 历史阶段记录（2026-12-03 瘦身重构之前）。当前接口、布局和实测结论以 [瘦身与统一路由验收](refactor-acceptance.md) 为准。
+
 相对当前HEAD；未提交。已跟踪增删与未跟踪新增分别统计，不把所有删行称为冗余。测试入口/构建状态与用户其他修改保持原状。
 
 ## War3Lib
@@ -34,7 +36,7 @@
 | [Jass/ui/tooltip/TooltipHub.j](D:/War3/Library/War3Lib/Jass/ui/tooltip/TooltipHub.j) | new | 247 |
 | [Jass/ui/tooltip/TooltipHub.w3a](D:/War3/Library/War3Lib/Jass/ui/tooltip/TooltipHub.w3a) | new | 二进制 |
 | [Jass/ui/tooltip/TooltipHub_Test.j](D:/War3/Library/War3Lib/Jass/ui/tooltip/TooltipHub_Test.j) | new | 355 |
-| [Jass/ui/tooltip/TooltipMetrics_Test.j](D:/War3/Library/War3Lib/Jass/ui/tooltip/TooltipMetrics_Test.j) | new | 190 |
+| [Jass/ui/tooltip/TooltipMetrics_Test.j](D:/War3/Reports/War3Lib/tooltip-v2-refactor-20261203/history/Jass/ui/tooltip/TooltipMetrics_Test.j) | new | 190 |
 | `Jass/ui/tooltip/TooltipStack.cfg` | deleted | +0/-1 |
 | `Jass/ui/tooltip/TooltipStack.j` | deleted | +0/-80 |
 | [Jass/ui/tooltip/TooltipV2.cfg](D:/War3/Library/War3Lib/Jass/ui/tooltip/TooltipV2.cfg) | new | 8 |

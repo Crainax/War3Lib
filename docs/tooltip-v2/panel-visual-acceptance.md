@@ -1,5 +1,7 @@
 # TooltipV2 大面板层级与生命周期验收
 
+> 历史阶段记录（2026-12-03 瘦身重构之前）。当前接口、布局和实测结论以 [瘦身与统一路由验收](refactor-acceptance.md) 为准。
+
 本轮仅增加独立 TooltipPanels_Test 与 VERSION_UNITTEST 下的赛季商品只读帧入口。保持正式数据、生产焦点轮询及 Tooltip 皮肤/字号/宽度。
 
 双端 `20261203-082753-B-2ec9ca`：P1/P2 74/2 项断言零失败，后续同步单位 handleID 均为 1052660，未观察到 OOS，归属清理成功。
