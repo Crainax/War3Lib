@@ -14,6 +14,26 @@ library UTHardware requires Hardware {
     private real estimate;
     private integer invalid;
 
+    function reportButton(string channel, integer key, string edge) {
+        string msg = "[HardwareMouse] " + channel + " key=" + I2S(key) + " " + edge + " raw=" + I2S(DzGetTriggerKey());
+        DisplayTimedTextToPlayer(GetLocalPlayer(), 0, 0, 12, msg);
+        Trace(msg);
+    }
+
+    // 每个回调记录自己的注册值，即使客户端没有提供原始键值也能识别命中项。
+#define PROBE_MOUSE_BUTTON(k) DzTriggerRegisterMouseEventByCode(null,k,FRAME_EVENT_KEY_PRESSED,false,function() { reportButton("mouse",k,"DOWN"); }); DzTriggerRegisterMouseEventByCode(null,k,FRAME_EVENT_KEY_UP,false,function() { reportButton("mouse",k,"UP"); });
+    function registerButtonProbe() {
+        PROBE_MOUSE_BUTTON(1)
+        PROBE_MOUSE_BUTTON(2)
+        PROBE_MOUSE_BUTTON(3)
+        hardware.regMiddleDownEvent(function() { reportButton("mouse", FRAME_MOUSE_MIDDLE, "DOWN"); });
+        hardware.regMiddleUpEvent(function() { reportButton("mouse", FRAME_MOUSE_MIDDLE, "UP"); });
+        DzTriggerRegisterKeyEventByCode(null, 4, FRAME_EVENT_KEY_PRESSED, false, function() { reportButton("keyboard", 4, "DOWN"); });
+        DzTriggerRegisterKeyEventByCode(null, 4, FRAME_EVENT_KEY_UP, false, function() { reportButton("keyboard", 4, "UP"); });
+        BJDebugMsg("[HardwareMouse] 请按住滚轮再松开，观察 DOWN 和 UP。可点左键对照。");
+    }
+#undef PROBE_MOUSE_BUTTON
+
     function sampleFps() {
         integer raw;
         if (target > 240) { return; }
@@ -67,6 +87,7 @@ library UTHardware requires Hardware {
 
     function onInit() {
         UnitTestAutoTimer(0.5, 2.0, function() {
+            registerButtonProbe();
             marker = DzCreateFrameByTagName("TEXT", "HardwareProbe", DzGetGameUI(), "T1", 0);
             DzFrameShow(marker, true);
             hardware.regUpdateEvent(function draw);

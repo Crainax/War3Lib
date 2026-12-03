@@ -27,6 +27,14 @@ library Hardware requires BzAPI {
 		static method regRightUpEvent (code func) {
 			DzTriggerRegisterMouseEventByCode(null,FRAME_MOUSE_RIGHT,FRAME_EVENT_KEY_UP,false,func);
 		}
+		// 注册一个中键按下事件
+		static method regMiddleDownEvent (code func) {
+			DzTriggerRegisterMouseEventByCode(null,FRAME_MOUSE_MIDDLE,FRAME_EVENT_KEY_PRESSED,false,func);
+		}
+		// 注册一个中键抬起事件
+		static method regMiddleUpEvent (code func) {
+			DzTriggerRegisterMouseEventByCode(null,FRAME_MOUSE_MIDDLE,FRAME_EVENT_KEY_UP,false,func);
+		}
 		// 注册一个滚轮事件,不能异步注册
 		static method regWheelEvent (code func) {
 			if (trWheel == null) {trWheel = CreateTrigger();}

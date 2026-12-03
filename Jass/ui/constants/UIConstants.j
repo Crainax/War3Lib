@@ -42,6 +42,7 @@
 #define FRAME_EVENT_KEY_UP 0
 #define FRAME_MOUSE_LEFT 1
 #define FRAME_MOUSE_RIGHT 2
+#define FRAME_MOUSE_MIDDLE 4
 
 
 //Index名:
