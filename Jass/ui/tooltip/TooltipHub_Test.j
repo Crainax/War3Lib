@@ -49,6 +49,8 @@ library UTTooltipHub requires HeroSelector,UIDialog,TooltipHub,Selector,Museum,S
         integer frame;
         integer i;
         integer block;
+        tooltipV2 upper;
+        real edge;
         cardSelectorItem card;
         unit probe;
         if (GetLocalPlayer()==Player(0)) {
@@ -185,13 +187,20 @@ library UTTooltipHub requires HeroSelector,UIDialog,TooltipHub,Selector,Museum,S
                 tipUI.commit();
                 check(tipUI.getOwner()==0,"cancelled build cannot commit");
                 tipUI.begin(otherOwner);
-                tip=tipUI.slot(0).layoutText("替换卡","","正文").setFormula("公式").setFooter("页脚");
+                tip=tipUI.slot(0).layoutText("替换卡","","正文").setFormula("公式").setFooter("页脚").setSection(2,"短套装");
+                tipUI.slot(1).layoutText("左上","","标准卡");
+                tipUI.slot(2).setWidth(0.10).layoutText("左下","","窄卡");
                 tipUI.commit();
             } else if (stage==19) {
                 ready("card replaces cancelled build");
-                check(tip.getDividerCount()==3,"formula and footer each have a divider");
+                check(tip.getDividerCount()==4,"three independent secondary sections");
                 tip.show(false); tip.show(true);
-                check(DzFrameGetAlpha(tip.getDivider(1))==115 && DzFrameGetAlpha(tip.getDivider(2))==115,"both secondary divider alphas restored");
+                check(DzFrameGetAlpha(tip.getDivider(1))==115 && DzFrameGetAlpha(tip.getDivider(2))==115 && DzFrameGetAlpha(tip.getDivider(3))==115 && DzFrameGetAlpha(tip.getDivider(0))==173,"all divider alphas restored");
+                upper=tipUI.testActiveSlot(1); lower=tipUI.testActiveSlot(2);
+                edge=DzFrameGetPointX(tip.getRoot(),ANCHOR_BOTTOMRIGHT)-tip.getWidth()-0.012*tip.getScaleX();
+                check(upper.getWidth()>lower.getWidth() && RAbsBJ(DzFrameGetPointX(upper.getRoot(),ANCHOR_BOTTOMRIGHT)-edge)<0.0001 && RAbsBJ(DzFrameGetPointX(lower.getRoot(),ANCHOR_BOTTOMRIGHT)-edge)<0.0001,"unequal left cards align right");
+                check(RAbsBJ(DzFrameGetPointY(upper.getRoot(),ANCHOR_BOTTOMRIGHT)-DzFrameGetPointY(lower.getRoot(),ANCHOR_BOTTOMRIGHT)-lower.getHeight()-0.012)<0.0001,"left cards vertically separated");
+                check(RAbsBJ(tipUI.getWidth()-tip.getWidth()-upper.getWidth()-0.012*tip.getScaleX())<0.0001 && RAbsBJ(tipUI.getHeight()-RMaxBJ(tip.getHeight(),upper.getHeight()+0.012+lower.getHeight()))<0.0001,"unequal three-card bounds");
                 tipUI.hideByOwner(firstOwner);
                 check(tipUI.owns(otherOwner),"late reserved owner leave preserves replacement");
                 tipUI.hideByOwner(otherOwner);
