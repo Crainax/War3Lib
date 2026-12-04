@@ -2,7 +2,7 @@
 #define UTCardSelectorIncluded
 #undef OriginMapUnitTestMode
 //! zinc
-//# dependency:resource/ui/cardselector_colors/green/body.blp
+//# dependency:resource/ui/cardselector_v2/green-body-top.blp
 library UTCardSelector requires Selector {
     private selectData active[];
     private integer qualityMode[]; // 0=按牌位五色，1..5=统一品质
@@ -408,8 +408,47 @@ library UTCardSelector requires Selector {
         assert.Boolean(longCard.hasScroll(), "长正文显示滑条");
         scrollPhase = 0;
     }
+#ifdef SELECTOR_V2_ACCEPTANCE
+    private function openCardFixture() {
+        selectData sd;
+        CreateCardSelectorTest(Player(0), 5, false, 3);
+        sd = active[0];
+        sd.reflectDescription(function() {
+            integer i;
+            string body = "点击选取此祝福";
+            if (GetSelectPosAsync() == 3) {
+                for (1 <= i <= 22) {body += "|n祝福效果 " + I2S(i);}
+            }
+            CallbackSelectContent(body);
+        });
+        sd.refreshCards();
+    }
+    private function verifyCardSelector() {
+        selectData sd = active[0];
+        cardSelectorItem card;
+        if (GetLocalPlayer() == Player(0)) {
+            card = sd.uiCards.getItem(3);
+            if (!card.isExist() || card.description.ui == 0 || card.body.middle.ui == 0 || card.glow.bottom.ui == 0) {
+                Trace("FAIL: card native segments");
+            } else {
+                if (RAbsBJ(card.viewHeight - 0.1194) > 0.00001 || !card.hasScroll()) {Trace("FAIL: card fixed viewport or long text scrollbar");}
+                card.scrollWheel(-120);
+                card.advanceScroll();
+                if (RAbsBJ(card.targetOffset - 0.023) > 0.00001 || card.offset <= 0 || card.offset >= card.targetOffset) {
+                    Trace("FAIL: scroll spring first step " + R2S(card.offset));
+                } else {Trace("PASS: five cards, native slices, fixed viewport and scrolling spring");}
+                card.scrollWheel(120);
+            }
+        } else if (sd.uiCards.isExist()) {Trace("FAIL: non-owner created cards");}
+        else {Trace("PASS: card non-owner has no view");}
+        Trace("[UT_DONE] card_selector_v2");
+    }
+#endif
     function onInit() {
         hardware.regUpdateEvent(function checkBoundaries);
+#ifdef SELECTOR_V2_ACCEPTANCE
+        UnitTestAutoTimer(2.0,0.7,function openCardFixture,function verifyCardSelector);
+#endif
         UnitTestRegisterChatEvent(function() {
             string command = GetEventPlayerChatString();
             integer count = 0;
@@ -420,7 +459,7 @@ library UTCardSelector requires Selector {
                 blankCards[pid] = false;
                 CreateCardSelectorTest(GetTriggerPlayer(), 2, false, 1);
                 if (GetLocalPlayer() == GetTriggerPlayer() && active[pid].uiCards.isExist()) {
-                    active[pid].uiCards.getItem(1).faceTop.setTexture("ui\\cardselector_colors\\green\\body.blp");
+                    active[pid].uiCards.getItem(1).body.top.setTexture("ui\\cardselector_v2\\green-body-top.blp");
                 }
                 return;
             }

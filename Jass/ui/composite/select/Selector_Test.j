@@ -267,6 +267,47 @@ library UTSelector requires Selector {
 		p = null;
 	}
 
+#ifdef SELECTOR_V2_ACCEPTANCE
+    private selector verifiedView = 0;
+    private function clickPage(selector view, integer direction) {
+        integer frame = view.testHoverFrame(direction);
+        uiEvent click = LoadInteger(HASH_UI,frame,HASH_KEY_UI_SIMPLE_EVENT_CLICK);
+        if (frame == 0 || click == 0) {Trace("FAIL: missing page event"); return;}
+        click.evaluate(frame);
+    }
+    private function openSelectorFixture() {
+        selectData sd = selectData.create(Player(0), 13);
+        sd.title = "分页选择验收";
+        sd.btn1Text = "查看详情";
+        sd.registerBtn1(function() {});
+        sd.registerClose(function() {});
+        sd.reflectIcon(function() {CallbackSelectContent("ReplaceableTextures\\CommandButtons\\BTNSelectHeroOn.blp");});
+        sd.reflectName(function() {CallbackSelectContent("远征的月泉护符");});
+        verifiedView = selector.create(Player(0), sd);
+    }
+    // 原生几何在渲染提交后读取。
+    private function verifySelector() {
+        selector v = verifiedView;
+        real height;
+        if (GetLocalPlayer() == Player(0)) {
+            if (!v.isExist() || v.getMainFrame() == 0) {Trace("FAIL: selector frame");}
+            else {
+                v.refreshContent();
+                height = DzFrameGetRealHeight(v.getMainFrame());
+                if (RAbsBJ(height - 0.19) > 0.001) {Trace("FAIL: selector height " + R2S(height));}
+                else {
+                    clickPage(v,-2); clickPage(v,-2);
+                    if (uiHashTable(v.testHoverFrame(1)).eventdata.get2() != 13) {Trace("FAIL: final page wrapped");}
+                    clickPage(v,-1); clickPage(v,-1);
+                    if (uiHashTable(v.testHoverFrame(1)).eventdata.get2() != 1) {Trace("FAIL: first page wrapped");}
+                    else {Trace("PASS: selector owner frame, refresh, panel height and page boundaries");}
+                }
+            }
+        } else if (v != 0) {Trace("FAIL: selector non-owner received view");}
+        else {Trace("PASS: selector non-owner has no view");}
+        Trace("[UT_DONE] selector_v2");
+    }
+#endif
 	function onInit () {
 		//在游戏开始0.0秒后再调用
 		trigger tr = CreateTrigger();
@@ -277,6 +318,9 @@ library UTSelector requires Selector {
 			DestroyTrigger(GetTriggeringTrigger());
 		}));
 		tr = null;
+#ifdef SELECTOR_V2_ACCEPTANCE
+        UnitTestAutoTimer(2.0,0.5,function openSelectorFixture,function verifySelector);
+#endif
 
 		UnitTestRegisterChatEvent(function () {
 			string str = GetEventPlayerChatString();

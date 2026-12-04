@@ -5,87 +5,135 @@
 #include "Crainax/data/audio/MusicConstant.j"
 
 #define CARD_SELECTOR_WIDTH 0.14 // 卡牌宽度
-#define CARD_SELECTOR_HEIGHT (CARD_SELECTOR_WIDTH * 1619.0 / 971.0) // 五色卡面画布比例
-#define CARD_SELECTOR_HOVER_WIDTH_SCALE (1171.0 / 971.0) // 含透明外沿的光效画布
-#define CARD_SELECTOR_HOVER_HEIGHT_SCALE (1899.0 / 1619.0) // 含标题栏和外沿的光效画布
+#define CARD_SELECTOR_HEIGHT 0.2634 // 五色卡面画布比例
+
 #define CARD_SELECTOR_GAP 0.018 // 五张牌时的边缘间距，整组居中
 #define CARD_SELECTOR_ROW_WIDTH 0.8 // 一至四张牌在此宽度内均匀排列
 #define CARD_SELECTOR_OFFSET_Y 0.075 // 整组相对屏幕中心的纵向偏移
 #define CARD_SELECTOR_ENTER_TICKS 5 // 入场时长：5 个 0.02 秒动画周期
 #define CARD_SELECTOR_EXIT_TICKS 5 // 离场时长：5 个 0.02 秒动画周期
 #define CARD_SELECTOR_HOVER_SCALE 1.06 // 悬停放大倍率
-#define CARD_SELECTOR_HOVER_EASE 0.35 // 每个动画周期向悬停目标靠近的比例
-#define CARD_SELECTOR_ICON_RAISE 0.01 // 图标相对原位置上移距离
-#define CARD_SELECTOR_CONTENT_RAISE 0.015 // 图标、标题和正文整体上移距离
-#define CARD_SELECTOR_TITLE_HEIGHT 0.020 // 卡名的单行高度
-#define CARD_SCROLL_MARGIN 0.011 // 显示滑条时预留的宽度
+
+#define CARD_SCROLL_MARGIN 0.008 // 显示滑条时预留的宽度
 #define CARD_TEXT_TOP_INSET 0.004 // 正文首行与裁剪边界之间的留白
-#define CARD_TEXT_TOP_RAISE 0.008 // 只向上扩展正文视口
-#define CARD_FOOTER_HEIGHT 0.015 // 6号底文的单行高度
-#define CARD_FOOTER_BOTTOM_INSET 0.013 // 卡面下沿到文字框底边的距离
-#define CARD_SCROLL_INK 0.0025 // 轨道与滑块可见宽度
-#define CARD_SELECTOR_CONTENT_GAP 0.005 // 图标与标题、标题与正文的垂直间距
+
+#define CARD_SCROLL_INK 0.003 // 轨道与滑块可见宽度
+
 #define CARD_SELECTOR_PADDING_X 0.013 // 正文左右相对卡牌边缘的内边距
-#define CARD_SELECTOR_PADDING_BOTTOM 0.018 // 简约边框保留更多正文空间
+
 #define CARD_SELECTOR_BUTTON_GAP 0.01 // 相邻按钮未悬停时的边缘间距（左按钮右边到右按钮左边），整组居中
 #define CARD_SELECTOR_BUTTON_WIDTH 0.10 // 按钮未悬停时的宽度，高度按10:3.8同步计算
 #define CARD_SELECTOR_BUTTON_HEIGHT (CARD_SELECTOR_BUTTON_WIDTH * 3.8 / 10.0) // 按钮宽高比10:3.8
 #define CARD_SELECTOR_BUTTON_OFFSET_Y 0.031 // 按钮中心距卡牌底边的距离，较原位置上移0.024
-#define CARD_SELECTOR_BUTTON_HOVER_WIDTH_SCALE 1.12 // 外光画布1120相对底图1000
-#define CARD_SELECTOR_BUTTON_HOVER_HEIGHT_SCALE (500.0 / 380.0) // 外光画布500相对底图380
-#define CARD_SELECTOR_BUTTON_TEXTURE "ui\\cardselector_button\\button.blp"
-#define CARD_SELECTOR_BUTTON_HOVER_TEXTURE "ui\\cardselector_button\\hover.blp"
+#define CARD_SELECTOR_BUTTON_HOVER_WIDTH_SCALE 1.185 // 外光画布1120相对底图1000
+#define CARD_SELECTOR_BUTTON_HOVER_HEIGHT_SCALE 1.406 // 外光画布500相对底图380
+#define CARD_SELECTOR_BUTTON_TEXTURE "ui\\cardselector_v2\\button.blp"
+#define CARD_SELECTOR_BUTTON_HOVER_TEXTURE "ui\\cardselector_v2\\button-glow.blp"
 
-//# dependency:resource/ui/cardselector_button/button.blp
-//# dependency:resource/ui/cardselector_button/hover.blp
-//# dependency:resource/ui/cardselector_colors/scroll/track.blp
-//# dependency:resource/ui/cardselector_colors/scroll/thumb.blp
-
-//# dependency:resource/ui/cardselector_colors/green/body_10.blp
-//# dependency:resource/ui/cardselector_colors/green/title.blp
-//# dependency:resource/ui/cardselector_colors/green/glow.blp
-//# dependency:resource/ui/cardselector_colors/blue/body_10.blp
-//# dependency:resource/ui/cardselector_colors/blue/title.blp
-//# dependency:resource/ui/cardselector_colors/blue/glow.blp
-//# dependency:resource/ui/cardselector_colors/purple/body_10.blp
-//# dependency:resource/ui/cardselector_colors/purple/title.blp
-//# dependency:resource/ui/cardselector_colors/purple/glow.blp
-//# dependency:resource/ui/cardselector_colors/orange/body_10.blp
-//# dependency:resource/ui/cardselector_colors/orange/title.blp
-//# dependency:resource/ui/cardselector_colors/orange/glow.blp
-//# dependency:resource/ui/cardselector_colors/red/body_10.blp
-//# dependency:resource/ui/cardselector_colors/red/title.blp
-//# dependency:resource/ui/cardselector_colors/red/glow.blp
+//# dependency:resource/ui/cardselector_v2/blue-body-bottom.blp
+//# dependency:resource/ui/cardselector_v2/blue-body-mid.blp
+//# dependency:resource/ui/cardselector_v2/blue-body-top.blp
+//# dependency:resource/ui/cardselector_v2/blue-glow-bottom.blp
+//# dependency:resource/ui/cardselector_v2/blue-glow-mid.blp
+//# dependency:resource/ui/cardselector_v2/blue-glow-plain.blp
+//# dependency:resource/ui/cardselector_v2/blue-glow-top.blp
+//# dependency:resource/ui/cardselector_v2/blue-title.blp
+//# dependency:resource/ui/cardselector_v2/button-glow.blp
+//# dependency:resource/ui/cardselector_v2/button.blp
+//# dependency:resource/ui/cardselector_v2/green-body-bottom.blp
+//# dependency:resource/ui/cardselector_v2/green-body-mid.blp
+//# dependency:resource/ui/cardselector_v2/green-body-top.blp
+//# dependency:resource/ui/cardselector_v2/green-glow-bottom.blp
+//# dependency:resource/ui/cardselector_v2/green-glow-mid.blp
+//# dependency:resource/ui/cardselector_v2/green-glow-plain.blp
+//# dependency:resource/ui/cardselector_v2/green-glow-top.blp
+//# dependency:resource/ui/cardselector_v2/green-title.blp
+//# dependency:resource/ui/cardselector_v2/orange-body-bottom.blp
+//# dependency:resource/ui/cardselector_v2/orange-body-mid.blp
+//# dependency:resource/ui/cardselector_v2/orange-body-top.blp
+//# dependency:resource/ui/cardselector_v2/orange-glow-bottom.blp
+//# dependency:resource/ui/cardselector_v2/orange-glow-mid.blp
+//# dependency:resource/ui/cardselector_v2/orange-glow-plain.blp
+//# dependency:resource/ui/cardselector_v2/orange-glow-top.blp
+//# dependency:resource/ui/cardselector_v2/orange-title.blp
+//# dependency:resource/ui/cardselector_v2/purple-body-bottom.blp
+//# dependency:resource/ui/cardselector_v2/purple-body-mid.blp
+//# dependency:resource/ui/cardselector_v2/purple-body-top.blp
+//# dependency:resource/ui/cardselector_v2/purple-glow-bottom.blp
+//# dependency:resource/ui/cardselector_v2/purple-glow-mid.blp
+//# dependency:resource/ui/cardselector_v2/purple-glow-plain.blp
+//# dependency:resource/ui/cardselector_v2/purple-glow-top.blp
+//# dependency:resource/ui/cardselector_v2/purple-title.blp
+//# dependency:resource/ui/cardselector_v2/red-body-bottom.blp
+//# dependency:resource/ui/cardselector_v2/red-body-mid.blp
+//# dependency:resource/ui/cardselector_v2/red-body-top.blp
+//# dependency:resource/ui/cardselector_v2/red-glow-bottom.blp
+//# dependency:resource/ui/cardselector_v2/red-glow-mid.blp
+//# dependency:resource/ui/cardselector_v2/red-glow-plain.blp
+//# dependency:resource/ui/cardselector_v2/red-glow-top.blp
+//# dependency:resource/ui/cardselector_v2/red-title.blp
+//# dependency:resource/ui/cardselector_v2/thumb.blp
+//# dependency:resource/ui/cardselector_v2/track.blp
+//# dependency:map/fonts/YaHeiBold.ttf
 
 //! zinc
-library CardSelector requires TooltipHub, UIImage, UIText, UIButton, Icon, UIHashTable, UIExtendEvent, UIAnimTimer, Music, SyncBus, UIExtendResize {
+library CardSelector requires TooltipHub, UIImage, UIText, UIButton, Icon, UIHashTable, UIExtendEvent, UIAnimTimer, Music, SyncBus, UIExtendResize, UIButtonPressFx {
     // 面板显隐只在当前玩家的本地界面执行。
     public type cardPanelEvent extends function(boolean);
     public type cardPanelClaim extends function() -> boolean;
     private constant integer ACTION_PANEL = -5;
     private constant integer ACTION_FOLD = -4;
+    // 三段共用一个父框的透明度与中心；改变牌高时只伸展中段。
+    private struct cardSlices {
+        uiImage top;
+        uiImage middle;
+        uiImage bottom;
+        static method create(integer frame) -> thistype {
+            thistype this = allocate();
+            top = uiImage.create(frame).exRePoint(ANCHOR_TOP, frame, ANCHOR_TOP, 0, 0);
+            middle = uiImage.create(frame).exRePoint(ANCHOR_TOP, top.ui, ANCHOR_BOTTOM, 0, 0);
+            bottom = uiImage.create(frame).exRePoint(ANCHOR_BOTTOM, frame, ANCHOR_BOTTOM, 0, 0);
+            return this;
+        }
+        method size(real width, real height, real cap, real foot, real scale) {
+            top.exReSize(width * scale, cap * scale);
+            middle.exReSize(width * scale, (height - cap - foot) * scale);
+            bottom.exReSize(width * scale, foot * scale);
+        }
+        method texture(string base) {
+            top.setTexture(base + "-top.blp");
+            middle.setTexture(base + "-mid.blp");
+            bottom.setTexture(base + "-bottom.blp");
+        }
+        method onDestroy() {bottom.destroy(); middle.destroy(); top.destroy();}
+    }
     private struct cardSelectorAction {
         thistype next;
         integer pos;
         boolean enabled;
         boolean hovered;
         real weight;
+        real lastScale;
+        uiButtonPressFx feedback;
         uiImage halo;
         uiImage image;
         uiText label;
         uiBtn button;
         method layoutHover(real value) {
             real scale;
-            if (weight == value) {return;}
-            scale = 1.0 + (CARD_SELECTOR_HOVER_SCALE - 1.0) * value;
+            scale = feedback.scale;
+            if (weight == value && lastScale == scale) {return;}
+            lastScale = scale;
             weight = value;
             image.exReSize(CARD_SELECTOR_BUTTON_WIDTH * scale, CARD_SELECTOR_BUTTON_HEIGHT * scale);
             halo.exReSize(CARD_SELECTOR_BUTTON_WIDTH * CARD_SELECTOR_BUTTON_HOVER_WIDTH_SCALE * scale,
                 CARD_SELECTOR_BUTTON_HEIGHT * CARD_SELECTOR_BUTTON_HOVER_HEIGHT_SCALE * scale).setAlpha(R2I(255.0 * value));
+            DzFrameSetFont(label.ui, "fonts\\YaHeiBold.ttf", 0.011 * scale, 0);
             label.exReSize(CARD_SELECTOR_BUTTON_WIDTH * 0.72 * scale, CARD_SELECTOR_BUTTON_HEIGHT * 0.7 * scale);
         }
         method onDestroy() {
             tipUI.hideByOwner(button.ui); tipUI.hideByOwner(image.ui);
+            feedback.destroy();
             button.destroy(); label.destroy(); image.destroy(); halo.destroy();
         }
     }
@@ -97,6 +145,11 @@ library CardSelector requires TooltipHub, UIImage, UIText, UIButton, Icon, UIHas
         integer pos;
         real x;
         real weight;
+        uiButtonPressFx feedback;
+        cardSlices body;
+        cardSlices glow;
+        private string skin;
+        private boolean hasBadge;
         uiImage faceTop;
         uiImage plaque;
         uiText badge;
@@ -114,6 +167,8 @@ library CardSelector requires TooltipHub, UIImage, UIText, UIButton, Icon, UIHas
         real viewHeight;
         real textHeight;
         real offset;
+        real targetOffset;
+        private real velocity;
         private real thumbHeight;
         private boolean narrow;
         private integer measureAfter;
@@ -125,7 +180,7 @@ library CardSelector requires TooltipHub, UIImage, UIText, UIButton, Icon, UIHas
 
         static method create() -> thistype {
             thistype this = allocate();
-            quality = 0;
+            quality = 0; hasBadge = false; targetOffset = 0; velocity = 0; feedback = 0;
             viewport = 0; description = 0; footer = 0; rail = 0; thumb = 0;
             viewHeight = 0; textHeight = 0; offset = 0; thumbHeight = 0;
             narrow = false; measureAfter = 0; content = null;
@@ -134,7 +189,14 @@ library CardSelector requires TooltipHub, UIImage, UIText, UIButton, Icon, UIHas
         }
 
         method setBadgeText(string value) {
-            if (value == null || value == "") {badge.setText(""); return;}
+            boolean visible = value != null && value != "";
+            if (visible != hasBadge) {
+                hasBadge = visible;
+                if (visible) {glow.top.setTexture(skin + "-glow-top.blp");}
+                else {glow.top.setTexture(skin + "-glow-plain.blp");}
+            }
+            plaque.show(visible); badge.show(visible);
+            if (!visible) {badge.setText(""); return;}
             badge.setText(badgeColor + value + "|r");
         }
 
@@ -142,7 +204,6 @@ library CardSelector requires TooltipHub, UIImage, UIText, UIButton, Icon, UIHas
         method setQuality(integer value) {
             string color = "green";
             integer tint = 0xFF9BEF47;
-            string base;
             if (value < 1 || value > 5) {value = 1;}
             if (quality == value) {return;}
             quality = value;
@@ -152,10 +213,11 @@ library CardSelector requires TooltipHub, UIImage, UIText, UIButton, Icon, UIHas
             else if (value == 4) {color = "orange"; tint = 0xFFFFA343; badgeColor = "|cffffa343";}
             else if (value == 5) {color = "red"; tint = 0xFFFF525C; badgeColor = "|cffff525c";}
             DzFrameSetTextColor(heading.ui, tint);
-            base = "ui\\cardselector_colors\\" + color + "\\";
-            faceTop.setTexture(base + "body_10.blp");
-            plaque.setTexture(base + "title.blp");
-            haloTop.setTexture(base + "glow.blp");
+            skin = "ui\\cardselector_v2\\" + color;
+            body.texture(skin + "-body");
+            glow.texture(skin + "-glow");
+            if (!hasBadge) {glow.top.setTexture(skin + "-glow-plain.blp");}
+            plaque.setTexture(skin + "-title.blp");
         }
 
         method measured() -> boolean {return measureAfter == 0;}
@@ -170,6 +232,26 @@ library CardSelector requires TooltipHub, UIImage, UIText, UIButton, Icon, UIHas
             }
         }
 
+        method overText() -> boolean {
+            real top = 0.375 + CARD_SELECTOR_HEIGHT * 0.5 - 0.103;
+            real y = hardware.getMouseY();
+            return RAbsBJ(hardware.getMouseX() - (0.4 + x)) <= (CARD_SELECTOR_WIDTH - 0.026) * GetResizeRate() * 0.5
+                && y <= top && y >= top - viewHeight - CARD_TEXT_TOP_INSET;
+        }
+        // 平台滚轮每格 120，可在前一段回弹结束前继续输入。
+        method scrollWheel(integer delta) {
+            targetOffset = RMaxBJ(0.0, RMinBJ(textHeight - viewHeight, targetOffset - I2R(delta) / 120.0 * 0.023));
+        }
+        method advanceScroll() {
+            real nextOffset;
+            if (targetOffset == offset && velocity == 0.0) {return;}
+            nextOffset = uiSmooth.smoothDamp(offset, targetOffset, velocity, 0.11, 0.02, false);
+            velocity = uiSmooth.smoothDamp(offset, targetOffset, velocity, 0.11, 0.02, true);
+            if (RAbsBJ(nextOffset - targetOffset) <= 0.000001 && RAbsBJ(velocity) <= 0.00001) {
+                nextOffset = targetOffset; velocity = 0;
+            }
+            scrollTo(nextOffset);
+        }
         // 先用完整正文宽度测量。高度0交给原生TEXT自动排版。
         method remeasure() {
             real width = CARD_SELECTOR_WIDTH - 2.0 * CARD_SELECTOR_PADDING_X;
@@ -183,6 +265,7 @@ library CardSelector requires TooltipHub, UIImage, UIText, UIButton, Icon, UIHas
             content = value;
             description.setText(value);
             remeasure();
+            targetOffset = 0; velocity = 0;
             scrollTo(0);
         }
         // KK 要求改变自适应TEXT后至少过一个渲染帧才能读取实际高度。
@@ -199,52 +282,45 @@ library CardSelector requires TooltipHub, UIImage, UIText, UIButton, Icon, UIHas
                 return;
             }
             if (narrow) {
-                thumbHeight = RMinBJ(viewHeight, RMaxBJ(0.012, viewHeight * viewHeight / RMaxBJ(viewHeight, textHeight)));
+                thumbHeight = viewHeight * viewHeight / RMaxBJ(viewHeight, textHeight);
                 thumb.exReSize(CARD_SCROLL_INK, thumbHeight);
             }
             rail.show(narrow); thumb.show(narrow);
+            targetOffset = RMinBJ(targetOffset, RMaxBJ(0, textHeight - viewHeight));
             scrollTo(offset);
         }
         method layout(real scale, real y, integer alpha, integer light) {
-            real w; real h; real gap; real iconY; real titleHeight;
-            real bodyTop; real bodyHeight; real bottomSpace;
-            // 缩放仅更新几何尺寸，不清空重写正文，避免重置阅读位置。
-            if (scale == lastScale && y == lastY && alpha == lastAlpha && light == lastLight) {return;}
-            w = CARD_SELECTOR_WIDTH * scale;
-            h = CARD_SELECTOR_HEIGHT * scale;
-            gap = CARD_SELECTOR_CONTENT_GAP * scale;
-            iconY = h * 0.5 - w * 0.48 + CARD_SELECTOR_ICON_RAISE * scale;
-            titleHeight = CARD_SELECTOR_TITLE_HEIGHT * scale;
-            bodyTop = iconY - w * 0.135 - gap - titleHeight - gap;
-            bodyHeight = (bodyTop + h * 0.5) / scale - CARD_SELECTOR_PADDING_BOTTOM;
-            bottomSpace = h * 0.5 + bodyTop + CARD_SELECTOR_CONTENT_RAISE * scale - bodyHeight;
-            lastScale = scale; lastY = y; lastAlpha = alpha; lastLight = light;
-            faceTop.exReSize(w, h).exRePoint(ANCHOR_CENTER, DzGetGameUI(), ANCHOR_CENTER, x, y).setAlpha(alpha);
-            plaque.exReSize(w * 0.72, h * 0.15)
-                .exRePoint(ANCHOR_CENTER, faceTop.ui, ANCHOR_CENTER, 0, h * 0.475).setAlpha(alpha);
-            badge.exReSize(w * 0.55, h * 0.09)
-                .exRePoint(ANCHOR_CENTER, plaque.ui, ANCHOR_CENTER, 0, 0).setAlpha(alpha);
-            // 画布向上扩180、向下扩100；中心偏移40像素，匹配组合外轮廓。
-            haloTop.exReSize(w * CARD_SELECTOR_HOVER_WIDTH_SCALE, h * CARD_SELECTOR_HOVER_HEIGHT_SCALE)
-                .exRePoint(ANCHOR_CENTER, faceTop.ui, ANCHOR_CENTER, 0, h * 40.0 / 1619.0).setAlpha(light);
-            artwork.setSize(w * 0.27, w * 0.27);
-            artwork.mainImage.exRePoint(ANCHOR_CENTER, faceTop.ui, ANCHOR_CENTER, 0, iconY + CARD_SELECTOR_CONTENT_RAISE * scale).setAlpha(alpha);
-            if (artwork.glowImage.isExist()) {artwork.glowImage.setAlpha(alpha);}
-            heading.exReSize(w * 0.88, titleHeight).exRePoint(ANCHOR_TOP, artwork.mainImage.ui, ANCHOR_BOTTOM, 0, -gap).setAlpha(alpha);
-            // 单锚点加计算尺寸：避免 exRePoint 清除先前锚点，底边仍保持内边距。
-            if (description.isExist()) {
-                // 阅读宽高固定，悬停放大时不换行、不改变滑块行程。
-                viewHeight = bodyHeight + CARD_TEXT_TOP_RAISE - CARD_TEXT_TOP_INSET;
-                viewport.exReSize(CARD_SELECTOR_WIDTH - 2.0 * CARD_SELECTOR_PADDING_X, bodyHeight + CARD_TEXT_TOP_RAISE)
-                    .exRePoint(ANCHOR_TOP, faceTop.ui, ANCHOR_CENTER, 0, bodyTop + CARD_SELECTOR_CONTENT_RAISE * scale + CARD_TEXT_TOP_RAISE);
-                description.setAlpha(alpha);
-                rail.exReSize(CARD_SCROLL_INK, viewHeight).setAlpha(alpha);
-                thumb.setAlpha(alpha);
-                // 离场时卡面缩小，底文随下沿移动，最高只到正文视口的底边。
-                footer.exReSize(w - 2.0 * CARD_SELECTOR_PADDING_X * scale, CARD_FOOTER_HEIGHT * scale)
-                    .exRePoint(ANCHOR_BOTTOM, faceTop.ui, ANCHOR_BOTTOM, 0, RMinBJ(CARD_FOOTER_BOTTOM_INSET * scale, bottomSpace - CARD_FOOTER_HEIGHT * scale))
-                    .setAlpha(alpha);
+            real w = CARD_SELECTOR_WIDTH * scale;
+            real h = CARD_SELECTOR_HEIGHT * scale;
+            boolean resized = lastScale != scale;
+            if (!resized && y == lastY && alpha == lastAlpha && light == lastLight) {return;}
+            if (resized) {
+                faceTop.exReSize(w, h);
+                body.size(CARD_SELECTOR_WIDTH, CARD_SELECTOR_HEIGHT, 0.128, 0.052, scale);
+                haloTop.exReSize((CARD_SELECTOR_WIDTH + 48.0/1800.0) * scale, (CARD_SELECTOR_HEIGHT + 69.0/1800.0) * scale);
+                glow.size(CARD_SELECTOR_WIDTH + 48.0/1800.0, CARD_SELECTOR_HEIGHT + 69.0/1800.0, 0.146, 0.058, scale);
+                haloTop.exRePoint(ANCHOR_TOP, faceTop.ui, ANCHOR_TOP, 0, 45.0/1800.0 * scale);
+                plaque.exReSize(0.105 * scale, 0.029 * scale);
+                badge.exReSize(0.105 * scale, 0.029 * scale);
+                artwork.setSize(0.041 * scale, 0.041 * scale);
+                artwork.mainImage.exRePoint(ANCHOR_TOP, faceTop.ui, ANCHOR_TOP, 0, -0.023 * scale);
+                heading.exReSize(w, 0.025 * scale).exRePoint(ANCHOR_TOP, faceTop.ui, ANCHOR_TOP, 0, -0.072 * scale);
+                footer.exReSize(w, 0.02 * scale).exRePoint(ANCHOR_BOTTOM, faceTop.ui, ANCHOR_BOTTOM, 0, 0.010 * scale);
+                DzFrameSetFont(badge.ui, "fonts\\YaHeiBold.ttf", 0.010 * scale, 0);
+                DzFrameSetFont(heading.ui, "fonts\\YaHeiBold.ttf", 0.013 * scale, 0);
+                DzFrameSetFont(footer.ui, "fonts\\YaHeiBold.ttf", 0.010 * scale, 0);
             }
+            if (y != lastY) {
+                faceTop.setAbsPoint(ANCHOR_CENTER, 0.4 + x, 0.3 + y);
+            }
+            if (alpha != lastAlpha) {
+                faceTop.setAlpha(alpha); plaque.setAlpha(alpha); badge.setAlpha(alpha);
+                artwork.mainImage.setAlpha(alpha); heading.setAlpha(alpha);
+                if (artwork.glowImage.isExist()) {artwork.glowImage.setAlpha(alpha);}
+                description.setAlpha(alpha); footer.setAlpha(alpha); rail.setAlpha(alpha); thumb.setAlpha(alpha);
+            }
+            haloTop.setAlpha(light);
+            lastScale = scale; lastY = y; lastAlpha = alpha; lastLight = light;
         }
         method onDestroy() {
             tipUI.hideByOwner(button.ui); tipUI.hideByOwner(artwork.mainImage.ui); tipUI.hideByOwner(faceTop.ui);
@@ -254,6 +330,8 @@ library CardSelector requires TooltipHub, UIImage, UIText, UIButton, Icon, UIHas
             if (rail.isExist()) {rail.destroy();}
             if (description.isExist()) {description.destroy();}
             viewport.destroy(); content = null;
+            if (feedback != 0) {feedback.destroy();}
+            body.destroy(); glow.destroy(); skin = null;
             badge.destroy(); plaque.destroy(); haloTop.destroy(); faceTop.destroy();
             next = 0;
         }
@@ -456,11 +534,9 @@ library CardSelector requires TooltipHub, UIImage, UIText, UIButton, Icon, UIHas
                 } else if (state == 1 || state == 2) {
                     target = 0.0;
                     if (hovered == card.pos || (state == 2 && chosen == card.pos)) {target = 1.0;}
-                    card.weight += (target - card.weight) * CARD_SELECTOR_HOVER_EASE;
-                    if (RAbsBJ(target - card.weight) < 0.002) {card.weight = target;}
-                    scale = 1.0 + (CARD_SELECTOR_HOVER_SCALE - 1.0) * card.weight;
+                    card.weight = card.feedback.weight;
+                    scale = card.feedback.scale;
                     if (state == 1) {light = 255.0 * card.weight;}
-                    if (state == 2 && chosen == card.pos) {scale = scale * (0.97 + 0.03 * RMinBJ(1.0, elapsed / 3.0));}
                 } else {
                     t = RMinBJ(1.0, I2R(elapsed) / CARD_SELECTOR_EXIT_TICKS);
                     if (card.pos == chosen) {
@@ -473,6 +549,7 @@ library CardSelector requires TooltipHub, UIImage, UIText, UIButton, Icon, UIHas
                         y -= 0.025 * e; a = 255.0 * (1.0 - t);
                     }
                 }
+                card.advanceScroll();
                 card.layout(scale, y, R2I(a), R2I(light));
                 card = card.next;
             }
@@ -484,9 +561,7 @@ library CardSelector requires TooltipHub, UIImage, UIText, UIButton, Icon, UIHas
                     if (!action.hovered) {music[MUSIC_INDEX_CARD_FLIP_HOVER].play();}
                 }
                 action.hovered = target == 1.0;
-                e = action.weight + (target - action.weight) * CARD_SELECTOR_HOVER_EASE;
-                if (RAbsBJ(target - e) < 0.002) {e = target;}
-                action.layoutHover(e);
+                action.layoutHover(action.feedback.weight);
                 action = action.next;
             }
             if (state == 0 && elapsed >= CARD_SELECTOR_ENTER_TICKS) {resume();}
@@ -513,6 +588,7 @@ library CardSelector requires TooltipHub, UIImage, UIText, UIButton, Icon, UIHas
                 }
                 parent = sharedPanelCardLayer.ui;
             }
+
             this = allocate();
             if (this == 0) {return 0;}
             session = I2S(data) + "," + I2S(token);
@@ -528,52 +604,73 @@ library CardSelector requires TooltipHub, UIImage, UIText, UIButton, Icon, UIHas
             step = CARD_SELECTOR_ROW_WIDTH / (count + 1);
             if (count == 5) {step = CARD_SELECTOR_WIDTH + CARD_SELECTOR_GAP;}
             for (1 <= i <= count) {
+
                 card = cardSelectorItem.create();
                 card.next = items; items = card; card.pos = i; card.weight = 0.0;
                 card.x = (i - (count + 1) * 0.5) * step;
                 // 外光先创建，卡面和独立标题栏遮住内部，光效不截获鼠标。
-                card.haloTop = uiImage.create(cardRoot.ui).setAlpha(0);
-                card.faceTop = uiImage.create(cardRoot.ui);
-                card.plaque = uiImage.create(cardRoot.ui);
-                card.badge = uiText.create(cardRoot.ui).setFontSize(7).setAlign(4);
+                card.haloTop = uiImage.create(cardRoot.ui).setTexture(UI_STRING_PATH_BLANK).setAlpha(0);
+                card.glow = cardSlices.create(card.haloTop.ui);
+                card.faceTop = uiImage.create(cardRoot.ui).setTexture(UI_STRING_PATH_BLANK);
+                card.body = cardSlices.create(card.faceTop.ui);
+                card.plaque = uiImage.create(cardRoot.ui).exRePoint(ANCHOR_CENTER, card.faceTop.ui, ANCHOR_TOP, 0, 0);
+                card.badge = uiText.create(cardRoot.ui).setAlign(4).exRePoint(ANCHOR_CENTER, card.plaque.ui, ANCHOR_CENTER, 0, 0);
                 DzFrameSetEnable(card.badge.ui, false);
                 card.artwork = icon.create(cardRoot.ui).enableResize();
                 card.heading = uiText.create(cardRoot.ui).setFontSize(7).setAlign(1);
+
                 card.setQuality(1);
-                card.button = uiBtn.createBlank(cardRoot.ui).exReSize(RMinBJ(CARD_SELECTOR_WIDTH, step), CARD_SELECTOR_HEIGHT * 1.1)
-                    .exRePoint(ANCHOR_CENTER, DzGetGameUI(), ANCHOR_CENTER, card.x, CARD_SELECTOR_OFFSET_Y + CARD_SELECTOR_HEIGHT * 0.025).show(false);
+
+                card.button = uiBtn.createBlank(cardRoot.ui).exReSize(RMinBJ(CARD_SELECTOR_WIDTH, step), CARD_SELECTOR_HEIGHT)
+                    .setAbsPoint(ANCHOR_CENTER, 0.4 + card.x, 0.375).show(false);
                 uiHashTable(card.button.ui).eventdata.bind(this);
                 uiHashTable(card.button.ui).eventdata.bind2(i);
+
+                card.feedback = uiButtonPressFx.bind(card.button.ui, 0, 1.06, null);
+
                 card.button.spClick(uiEvent.CardSelectorClick);
                 // 普通TEXT只负责显示；禁用命中，点击正文仍由整张卡按钮发包。
+
                 card.viewport = uiImage.create(cardRoot.ui);
                 if (card.viewport.ui == 0) {this.destroy(); return 0;}
                 card.viewport.setTexture(UI_STRING_PATH_BLANK).setClip(true);
                 card.description = uiText.create(card.viewport.ui);
                 if (card.description.ui == 0) {this.destroy(); return 0;}
-                card.description.setFontSize(2).setAlign(0);
+
+                card.description.setAlign(0);
+
+                DzFrameSetFont(card.description.ui, "fonts\\YaHeiBold.ttf", 0.009, 0);
+
+                card.viewHeight = CARD_SELECTOR_HEIGHT - 0.14 - CARD_TEXT_TOP_INSET;
+                card.viewport.exReSize(CARD_SELECTOR_WIDTH - 0.026, CARD_SELECTOR_HEIGHT - 0.14)
+                    .exRePoint(ANCHOR_TOP, card.faceTop.ui, ANCHOR_CENTER, 0, CARD_SELECTOR_HEIGHT * 0.5 - 0.103);
+
                 card.footer = uiText.create(cardRoot.ui);
                 if (card.footer.ui == 0) {this.destroy(); return 0;}
                 card.footer.setFontSize(6).setAlign(TEXT_ALIGN_BOTTOMCENTER).show(false);
                 DzFrameSetEnable(card.footer.ui, false);
+
                 card.rail = uiImage.create(card.viewport.ui);
                 card.thumb = uiImage.create(card.viewport.ui);
                 if (card.rail.ui == 0 || card.thumb.ui == 0) {this.destroy(); return 0;}
-                card.rail.setTexture("ui\\cardselector_colors\\scroll\\track.blp")
-                    .exRePoint(ANCHOR_TOPRIGHT, card.viewport.ui, ANCHOR_TOPRIGHT, -0.002, -CARD_TEXT_TOP_INSET).show(false);
-                card.thumb.setTexture("ui\\cardselector_colors\\scroll\\thumb.blp").show(false);
+                card.rail.exReSize(0.003, card.viewHeight);
+                card.rail.setTexture("ui\\cardselector_v2\\track.blp")
+                    .exRePoint(ANCHOR_TOPRIGHT, card.viewport.ui, ANCHOR_TOPRIGHT, 0, -CARD_TEXT_TOP_INSET).show(false);
+                card.thumb.setTexture("ui\\cardselector_v2\\thumb.blp").show(false);
                 // viewport 是 BACKDROP；仅禁用正文 TEXT 的鼠标命中。
                 DzFrameSetEnable(card.description.ui, false);
+
                 card.layout(0.92, CARD_SELECTOR_OFFSET_Y - 0.025, 0, 0);
             }
             for (0 <= i <= 5) {
+
                 action = cardSelectorAction.create();
                 action.next = actions; actions = action; action.enabled = false; action.hovered = false;
                 action.pos = i - 4;
                 if (i == 0) {action.pos = 0;}
                 else if (i == 4) {action.pos = ACTION_FOLD;}
                 else if (i == 5) {action.pos = ACTION_PANEL;}
-                action.weight = -1.0;
+                action.weight = -1.0; action.lastScale = -1.0;
                 action.halo = uiImage.create(parent).setTexture(CARD_SELECTOR_BUTTON_HOVER_TEXTURE).setAlpha(0).show(false);
                 action.image = uiImage.create(parent).setTexture(CARD_SELECTOR_BUTTON_TEXTURE)
                     .show(false);
@@ -584,9 +681,12 @@ library CardSelector requires TooltipHub, UIImage, UIText, UIButton, Icon, UIHas
                 action.button = uiBtn.createBlank(parent).exReSize(CARD_SELECTOR_BUTTON_WIDTH, CARD_SELECTOR_BUTTON_HEIGHT)
                     .exRePoint(ANCHOR_CENTER, action.image.ui, ANCHOR_CENTER, 0, 0).show(false);
                 uiHashTable(action.button.ui).eventdata.bind(this); uiHashTable(action.button.ui).eventdata.bind2(action.pos);
+                action.feedback = uiButtonPressFx.bind(action.button.ui, 0, 1.06, null);
+                DzFrameSetFont(action.label.ui, "fonts\\YaHeiBold.ttf", 0.011, 0);
                 action.button.spClick(uiEvent.CardSelectorClick);
                 action.layoutHover(0.0);
             }
+
             ticker.reg();
             if (claim != 0) {panelOpen = claim.evaluate();}
             return this;
@@ -639,9 +739,8 @@ library CardSelector requires TooltipHub, UIImage, UIText, UIButton, Icon, UIHas
                     if (view.state == 1 && !view.folded) {
                         card = view.items;
                         while (card != 0) {
-                            if (focus == card.button.ui && card.hasScroll()) {
-                                if (DzGetWheelDelta() < 0) {card.scrollTo(card.offset + 0.018);}
-                                else if (DzGetWheelDelta() > 0) {card.scrollTo(card.offset - 0.018);}
+                            if (focus == card.button.ui && card.hasScroll() && card.overText()) {
+                                card.scrollWheel(DzGetWheelDelta());
                                 return;
                             }
                             card = card.next;
