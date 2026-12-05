@@ -1,7 +1,8 @@
 #ifndef UIButtonPressFxIncluded
 #define UIButtonPressFxIncluded
+// 本地按钮反馈借用固定命中帧与可选视觉帧，帧由调用方持有。
 //! zinc
-library UIButtonPressFx requires UISmoothAnim, UIAnimTimer {
+library UIButtonPressFx requires UISmoothAnim, UIAnimTimer, Hardware {
     // 一套同步预建的计时器处理本地命中帧；绑定与解除均不分配同步句柄。
     public struct uiButtonPressFx {
         private static uianim ticker = 0;
@@ -15,13 +16,17 @@ library UIButtonPressFx requires UISmoothAnim, UIAnimTimer {
         private real elapsed;
         private real pressScale;
         private boolean down;
+        private boolean hasPressed;
+        private boolean linked;
         private string skin;
         private string lastSkin;
         real weight;
         real scale;
-        static method bind(integer hit, integer face, real hoverScale, string skin) -> thistype {
+        // 注册本地帧；skin 是完整皮肤前缀，传 null 只计算缩放。
+        static method bind(integer hit, integer face, real hoverScale, string skin, boolean hasPressed) -> thistype {
             thistype this = allocate();
             this.hit = hit; this.face = face; this.hoverScale = hoverScale; this.skin = skin;
+            this.hasPressed = hasPressed; linked = true;
             weight = 0; scale = 1; pressScale = 1; from = 1; elapsed = 0.15; down = false;
             lastSkin = "idle"; prev = 0; next = first;
             if (first != 0) {first.prev = this;}
@@ -29,10 +34,21 @@ library UIButtonPressFx requires UISmoothAnim, UIAnimTimer {
             ticker.reg();
             return this;
         }
+        // 禁用或隐藏后立即清除按压、悬停以及过渡中的外观。
+        method reset() {
+            down = false; weight = 0; pressScale = 1; scale = 1; from = 1; elapsed = 0.15;
+            if (face != 0) {
+                DzFrameSetScale(face, 1.0);
+                if (skin != null && skin != "") {DzFrameSetTexture(face, skin + "-idle.blp", 0);}
+            }
+            lastSkin = "idle";
+        }
+        // 切换按键边沿时从当前缩放继续过渡。
         private method press(boolean active) {
             if (down == active) {return;}
             down = active; from = pressScale; elapsed = 0;
         }
+        // 使用本周期共享的焦点推进本地动画。
         private method step(integer focus) {
             real target = 0;
             real k;
@@ -40,7 +56,7 @@ library UIButtonPressFx requires UISmoothAnim, UIAnimTimer {
             if (hit == focus) {
                 target = 1;
                 state = "hover";
-                if (down && skin != "close") {state = "pressed";}
+                if (down && hasPressed) {state = "pressed";}
             } else {press(false);}
             weight = uiSmooth.follow(weight, target, 0.02);
             elapsed = RMinBJ(0.15, elapsed + 0.02);
@@ -48,17 +64,22 @@ library UIButtonPressFx requires UISmoothAnim, UIAnimTimer {
             k = pressScale * (1.0 + (hoverScale - 1.0) * weight);
             if (face != 0 && k != scale) {DzFrameSetScale(face, k);}
             scale = k;
-            if (skin != null && skin != "" && lastSkin != state) {
-                DzFrameSetTexture(face, "ui\\xlimon_selector\\" + skin + "-" + state + ".blp", 0);
+            if (face != 0 && skin != null && skin != "" && lastSkin != state) {
+                DzFrameSetTexture(face, skin + "-" + state + ".blp", 0);
                 lastSkin = state;
             }
         }
+        // 从活动链摘除一次，最后一个实例负责停止周期回调。
         method onDestroy() {
+            if (!linked) {return;}
+            linked = false;
             if (prev == 0) {first = next;} else {prev.next = next;}
             if (next != 0) {next.prev = prev;}
             if (first == 0) {ticker.unreg();}
+            prev = 0; next = 0; hit = 0; face = 0;
             skin = null; lastSkin = null;
         }
+        // 每周期仅读一次本地焦点。
         private static method tick() {
             thistype entry = first;
             integer focus = DzGetMouseFocus();
@@ -67,11 +88,14 @@ library UIButtonPressFx requires UISmoothAnim, UIAnimTimer {
                 entry = entry.next;
             }
         }
+        // 同步初始化时注册共享时钟与硬件回调。
         static method onInit() {
             ticker = uianim.create(function uiButtonPressFx.tick);
             hardware.regLeftDownEvent(function() {
                 thistype entry = first;
-                integer focus = DzGetMouseFocus();
+                integer focus;
+                if (first == 0) {return;}
+                focus = DzGetMouseFocus();
                 while (entry != 0) {
                     if (entry.hit == focus) {entry.press(true); return;}
                     entry = entry.next;
@@ -79,6 +103,7 @@ library UIButtonPressFx requires UISmoothAnim, UIAnimTimer {
             });
             hardware.regLeftUpEvent(function() {
                 thistype entry = first;
+                if (first == 0) {return;}
                 while (entry != 0) {entry.press(false); entry = entry.next;}
             });
         }

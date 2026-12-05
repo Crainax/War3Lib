@@ -5,7 +5,7 @@
 #include "Crainax/data/audio/MusicConstant.j"
 
 #define CARD_SELECTOR_WIDTH 0.14 // 卡牌宽度
-#define CARD_SELECTOR_HEIGHT 0.2634 // 五色卡面画布比例
+#define CARD_SELECTOR_HEIGHT 0.2634 // 完整卡面高度（含独立标题栏）
 
 #define CARD_SELECTOR_GAP 0.018 // 五张牌时的边缘间距，整组居中
 #define CARD_SELECTOR_ROW_WIDTH 0.8 // 一至四张牌在此宽度内均匀排列
@@ -24,9 +24,9 @@
 #define CARD_SELECTOR_BUTTON_GAP 0.01 // 相邻按钮未悬停时的边缘间距（左按钮右边到右按钮左边），整组居中
 #define CARD_SELECTOR_BUTTON_WIDTH 0.10 // 按钮未悬停时的宽度，高度按10:3.8同步计算
 #define CARD_SELECTOR_BUTTON_HEIGHT (CARD_SELECTOR_BUTTON_WIDTH * 3.8 / 10.0) // 按钮宽高比10:3.8
-#define CARD_SELECTOR_BUTTON_OFFSET_Y 0.031 // 按钮中心距卡牌底边的距离，较原位置上移0.024
-#define CARD_SELECTOR_BUTTON_HOVER_WIDTH_SCALE 1.185 // 外光画布1120相对底图1000
-#define CARD_SELECTOR_BUTTON_HOVER_HEIGHT_SCALE 1.406 // 外光画布500相对底图380
+#define CARD_SELECTOR_BUTTON_OFFSET_Y 0.031 // 按钮中心距卡牌底边的距离，单位为 UI 坐标
+#define CARD_SELECTOR_BUTTON_HOVER_WIDTH_SCALE 1.185 // 外光画布与按钮底图的宽度比
+#define CARD_SELECTOR_BUTTON_HOVER_HEIGHT_SCALE 1.406 // 外光画布与按钮底图的高度比
 #define CARD_SELECTOR_BUTTON_TEXTURE "ui\\cardselector_v2\\button.blp"
 #define CARD_SELECTOR_BUTTON_HOVER_TEXTURE "ui\\cardselector_v2\\button-glow.blp"
 
@@ -121,7 +121,7 @@ library CardSelector requires TooltipHub, UIImage, UIText, UIButton, Icon, UIHas
         uiBtn button;
         method layoutHover(real value) {
             real scale;
-            scale = feedback.scale;
+            if (value == 0.0) {scale = 1.0;} else {scale = feedback.scale;}
             if (weight == value && lastScale == scale) {return;}
             lastScale = scale;
             weight = value;
@@ -235,7 +235,7 @@ library CardSelector requires TooltipHub, UIImage, UIText, UIButton, Icon, UIHas
         method overText() -> boolean {
             real top = 0.375 + CARD_SELECTOR_HEIGHT * 0.5 - 0.103;
             real y = hardware.getMouseY();
-            return RAbsBJ(hardware.getMouseX() - (0.4 + x)) <= (CARD_SELECTOR_WIDTH - 0.026) * GetResizeRate() * 0.5
+            return RAbsBJ(hardware.getMouseX() - (0.4 + x)) <= (CARD_SELECTOR_WIDTH - 2.0 * CARD_SELECTOR_PADDING_X) * GetResizeRate() * 0.5
                 && y <= top && y >= top - viewHeight - CARD_TEXT_TOP_INSET;
         }
         // 平台滚轮每格 120，可在前一段回弹结束前继续输入。
@@ -245,8 +245,8 @@ library CardSelector requires TooltipHub, UIImage, UIText, UIButton, Icon, UIHas
         method advanceScroll() {
             real nextOffset;
             if (targetOffset == offset && velocity == 0.0) {return;}
-            nextOffset = uiSmooth.smoothDamp(offset, targetOffset, velocity, 0.11, 0.02, false);
-            velocity = uiSmooth.smoothDamp(offset, targetOffset, velocity, 0.11, 0.02, true);
+            uiSmooth.dampStep(offset, targetOffset, velocity, 0.11, 0.02);
+            nextOffset = uiSmooth.dampValue; velocity = uiSmooth.dampVelocity;
             if (RAbsBJ(nextOffset - targetOffset) <= 0.000001 && RAbsBJ(velocity) <= 0.00001) {
                 nextOffset = targetOffset; velocity = 0;
             }
@@ -387,18 +387,20 @@ library CardSelector requires TooltipHub, UIImage, UIText, UIButton, Icon, UIHas
             cardSelectorItem card = items;
             cardSelectorAction action = actions;
             while (card != 0) {
-                if (!enabled || folded) { tipUI.hideByOwner(card.button.ui); tipUI.hideByOwner(card.artwork.mainImage.ui); }
+                if (!enabled || folded) { card.feedback.reset(); tipUI.hideByOwner(card.button.ui); tipUI.hideByOwner(card.artwork.mainImage.ui); }
                 card.button.show(enabled && !folded);
-                if (folded && card.weight != 0.0) {
+                if (folded) {
                     card.weight = 0.0;
                     card.layout(1.0, CARD_SELECTOR_OFFSET_Y, 255, 0);
                 }
                 card = card.next;
             }
             while (action != 0) {
-                if (!enabled || !action.enabled || (folded && action.pos != ACTION_FOLD)) { tipUI.hideByOwner(action.button.ui); tipUI.hideByOwner(action.image.ui); }
-                action.button.show(enabled && action.enabled && (!folded || action.pos == ACTION_FOLD));
-                if (!enabled) {action.hovered = false; action.layoutHover(0.0);}
+                if (!enabled || !action.enabled || (folded && action.pos != ACTION_FOLD)) {
+                    tipUI.hideByOwner(action.button.ui); tipUI.hideByOwner(action.image.ui);
+                    action.feedback.reset(); action.hovered = false; action.layoutHover(0.0);
+                    action.button.show(false);
+                } else {action.button.show(true);}
                 action = action.next;
             }
         }
@@ -410,6 +412,7 @@ library CardSelector requires TooltipHub, UIImage, UIText, UIButton, Icon, UIHas
             action.image.show(visible);
             action.halo.show(visible);
             action.button.show(visible && state == 1);
+            if (!visible || state != 1) {action.feedback.reset();}
             action.hovered = false;
             action.layoutHover(0.0);
         }
@@ -532,11 +535,14 @@ library CardSelector requires TooltipHub, UIImage, UIText, UIButton, Icon, UIHas
                     e = 1.0 - Pow(1.0 - t, 3.0);
                     scale = 0.92 + 0.08 * e; y -= 0.025 * (1.0 - e); a = 255.0 * e;
                 } else if (state == 1 || state == 2) {
-                    target = 0.0;
-                    if (hovered == card.pos || (state == 2 && chosen == card.pos)) {target = 1.0;}
-                    card.weight = card.feedback.weight;
-                    scale = card.feedback.scale;
-                    if (state == 1) {light = 255.0 * card.weight;}
+                    if (state == 2 && chosen == card.pos) {
+                        card.weight = uiSmooth.follow(card.weight, 1.0, 0.02);
+                        scale = 1.0 + (CARD_SELECTOR_HOVER_SCALE - 1.0) * card.weight;
+                    } else {
+                        card.weight = card.feedback.weight;
+                        scale = card.feedback.scale;
+                    }
+                    light = 255.0 * card.weight;
                 } else {
                     t = RMinBJ(1.0, I2R(elapsed) / CARD_SELECTOR_EXIT_TICKS);
                     if (card.pos == chosen) {
@@ -567,6 +573,10 @@ library CardSelector requires TooltipHub, UIImage, UIText, UIButton, Icon, UIHas
             if (state == 0 && elapsed >= CARD_SELECTOR_ENTER_TICKS) {resume();}
             if (state == 3 && elapsed >= CARD_SELECTOR_EXIT_TICKS) {destroy();}
         }
+        #if CURRENT_BUILD_VERSION == VERSION_UNITTEST
+        // 在本地点击与同步回包之间推进真实动画一步，供等待态断言使用。
+        method testTick() {tick();}
+        #endif
         static method createWithPanelClaim(integer data, integer token, integer count, cardPanelClaim claim) -> thistype {
             integer i;
             real step;
@@ -617,7 +627,7 @@ library CardSelector requires TooltipHub, UIImage, UIText, UIButton, Icon, UIHas
                 card.badge = uiText.create(cardRoot.ui).setAlign(4).exRePoint(ANCHOR_CENTER, card.plaque.ui, ANCHOR_CENTER, 0, 0);
                 DzFrameSetEnable(card.badge.ui, false);
                 card.artwork = icon.create(cardRoot.ui).enableResize();
-                card.heading = uiText.create(cardRoot.ui).setFontSize(7).setAlign(1);
+                card.heading = uiText.create(cardRoot.ui).setAlign(1);
 
                 card.setQuality(1);
 
@@ -626,7 +636,7 @@ library CardSelector requires TooltipHub, UIImage, UIText, UIButton, Icon, UIHas
                 uiHashTable(card.button.ui).eventdata.bind(this);
                 uiHashTable(card.button.ui).eventdata.bind2(i);
 
-                card.feedback = uiButtonPressFx.bind(card.button.ui, 0, 1.06, null);
+                card.feedback = uiButtonPressFx.bind(card.button.ui, 0, CARD_SELECTOR_HOVER_SCALE, null, false);
 
                 card.button.spClick(uiEvent.CardSelectorClick);
                 // 普通TEXT只负责显示；禁用命中，点击正文仍由整张卡按钮发包。
@@ -642,18 +652,18 @@ library CardSelector requires TooltipHub, UIImage, UIText, UIButton, Icon, UIHas
                 DzFrameSetFont(card.description.ui, "fonts\\YaHeiBold.ttf", 0.009, 0);
 
                 card.viewHeight = CARD_SELECTOR_HEIGHT - 0.14 - CARD_TEXT_TOP_INSET;
-                card.viewport.exReSize(CARD_SELECTOR_WIDTH - 0.026, CARD_SELECTOR_HEIGHT - 0.14)
+                card.viewport.exReSize(CARD_SELECTOR_WIDTH - 2.0 * CARD_SELECTOR_PADDING_X, CARD_SELECTOR_HEIGHT - 0.14)
                     .exRePoint(ANCHOR_TOP, card.faceTop.ui, ANCHOR_CENTER, 0, CARD_SELECTOR_HEIGHT * 0.5 - 0.103);
 
                 card.footer = uiText.create(cardRoot.ui);
                 if (card.footer.ui == 0) {this.destroy(); return 0;}
-                card.footer.setFontSize(6).setAlign(TEXT_ALIGN_BOTTOMCENTER).show(false);
+                card.footer.setAlign(TEXT_ALIGN_BOTTOMCENTER).show(false);
                 DzFrameSetEnable(card.footer.ui, false);
 
                 card.rail = uiImage.create(card.viewport.ui);
                 card.thumb = uiImage.create(card.viewport.ui);
                 if (card.rail.ui == 0 || card.thumb.ui == 0) {this.destroy(); return 0;}
-                card.rail.exReSize(0.003, card.viewHeight);
+                card.rail.exReSize(CARD_SCROLL_INK, card.viewHeight);
                 card.rail.setTexture("ui\\cardselector_v2\\track.blp")
                     .exRePoint(ANCHOR_TOPRIGHT, card.viewport.ui, ANCHOR_TOPRIGHT, 0, -CARD_TEXT_TOP_INSET).show(false);
                 card.thumb.setTexture("ui\\cardselector_v2\\thumb.blp").show(false);
@@ -675,13 +685,13 @@ library CardSelector requires TooltipHub, UIImage, UIText, UIButton, Icon, UIHas
                 action.image = uiImage.create(parent).setTexture(CARD_SELECTOR_BUTTON_TEXTURE)
                     .show(false);
                 action.halo.exRePoint(ANCHOR_CENTER, action.image.ui, ANCHOR_CENTER, 0, 0);
-                action.label = uiText.create(action.image.ui).setFontSize(4).setAlign(4)
+                action.label = uiText.create(action.image.ui).setAlign(4)
                     .exRePoint(ANCHOR_CENTER, action.image.ui, ANCHOR_CENTER, 0, 0);
                 DzFrameSetEnable(action.label.ui, false);
                 action.button = uiBtn.createBlank(parent).exReSize(CARD_SELECTOR_BUTTON_WIDTH, CARD_SELECTOR_BUTTON_HEIGHT)
                     .exRePoint(ANCHOR_CENTER, action.image.ui, ANCHOR_CENTER, 0, 0).show(false);
                 uiHashTable(action.button.ui).eventdata.bind(this); uiHashTable(action.button.ui).eventdata.bind2(action.pos);
-                action.feedback = uiButtonPressFx.bind(action.button.ui, 0, 1.06, null);
+                action.feedback = uiButtonPressFx.bind(action.button.ui, 0, CARD_SELECTOR_HOVER_SCALE, null, false);
                 DzFrameSetFont(action.label.ui, "fonts\\YaHeiBold.ttf", 0.011, 0);
                 action.button.spClick(uiEvent.CardSelectorClick);
                 action.layoutHover(0.0);

@@ -267,6 +267,7 @@ library UTSelector requires Selector {
 		p = null;
 	}
 
+// 自动验收分页、边界与提示归属。
 #ifdef SELECTOR_V2_ACCEPTANCE
     private selector verifiedView = 0;
     private function clickPage(selector view, integer direction) {
@@ -289,6 +290,7 @@ library UTSelector requires Selector {
     private function verifySelector() {
         selector v = verifiedView;
         real height;
+        integer i;
         if (GetLocalPlayer() == Player(0)) {
             if (!v.isExist() || v.getMainFrame() == 0) {Trace("FAIL: selector frame");}
             else {
@@ -296,6 +298,9 @@ library UTSelector requires Selector {
                 height = DzFrameGetRealHeight(v.getMainFrame());
                 if (RAbsBJ(height - 0.19) > 0.001) {Trace("FAIL: selector height " + R2S(height));}
                 else {
+                    for (-3 <= i <= 1) {
+                        if (DzFrameGetParent(v.testHoverFrame(i)) != v.getMainFrame()) {Trace("FAIL: hit frame scales with face " + I2S(i));}
+                    }
                     clickPage(v,-2); clickPage(v,-2);
                     if (uiHashTable(v.testHoverFrame(1)).eventdata.get2() != 13) {Trace("FAIL: final page wrapped");}
                     clickPage(v,-1); clickPage(v,-1);
@@ -318,6 +323,7 @@ library UTSelector requires Selector {
 			DestroyTrigger(GetTriggeringTrigger());
 		}));
 		tr = null;
+// 进入游戏后启动本组断言。
 #ifdef SELECTOR_V2_ACCEPTANCE
         UnitTestAutoTimer(2.0,0.5,function openSelectorFixture,function verifySelector);
 #endif

@@ -408,10 +408,11 @@ library UTCardSelector requires Selector {
         assert.Boolean(longCard.hasScroll(), "长正文显示滑条");
         scrollPhase = 0;
     }
+// 自动验收卡牌布局、滚动与等待回包时的选中反馈。
 #ifdef SELECTOR_V2_ACCEPTANCE
     private function openCardFixture() {
         selectData sd;
-        CreateCardSelectorTest(Player(0), 5, false, 3);
+        CreateCardSelectorTest(Player(0), 5, true, 3);
         sd = active[0];
         sd.reflectDescription(function() {
             integer i;
@@ -438,6 +439,11 @@ library UTCardSelector requires Selector {
                     Trace("FAIL: scroll spring first step " + R2S(card.offset));
                 } else {Trace("PASS: five cards, native slices, fixed viewport and scrolling spring");}
                 card.scrollWheel(120);
+                sd.uiCards.click(3);
+                sd.uiCards.testTick();
+                if (card.feedback.scale != 1.0 || card.feedback.weight != 0.0 || card.weight <= 0.0 || DzFrameGetAlpha(card.haloTop.ui) <= 0) {
+                    Trace("FAIL: waiting card lost highlight or retained button feedback");
+                } else {Trace("PASS: selected card stays highlighted while awaiting sync");}
             }
         } else if (sd.uiCards.isExist()) {Trace("FAIL: non-owner created cards");}
         else {Trace("PASS: card non-owner has no view");}
@@ -446,6 +452,7 @@ library UTCardSelector requires Selector {
 #endif
     function onInit() {
         hardware.regUpdateEvent(function checkBoundaries);
+// 进入游戏后启动本组断言。
 #ifdef SELECTOR_V2_ACCEPTANCE
         UnitTestAutoTimer(2.0,0.7,function openCardFixture,function verifyCardSelector);
 #endif
