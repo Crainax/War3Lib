@@ -3,8 +3,12 @@
 // 本地按钮反馈借用固定命中帧与可选视觉帧，帧由调用方持有。
 //! zinc
 library UIButtonPressFx requires UISmoothAnim, UIAnimTimer, Hardware {
+    // 仅负责分配数字编号；活动链自行校验后才把编号交回 Zinc 分配器。
+    private struct pressFxId {
+        static method take() -> thistype {return allocate();}
+    }
     // 一套同步预建的计时器处理本地命中帧；绑定与解除均不分配同步句柄。
-    public struct uiButtonPressFx {
+    public struct uiButtonPressFx [] {
         private static uianim ticker = 0;
         private static thistype first = 0;
         private thistype prev;
@@ -24,7 +28,7 @@ library UIButtonPressFx requires UISmoothAnim, UIAnimTimer, Hardware {
         real scale;
         // 注册本地帧；skin 是完整皮肤前缀，传 null 只计算缩放。
         static method bind(integer hit, integer face, real hoverScale, string skin, boolean hasPressed) -> thistype {
-            thistype this = allocate();
+            thistype this = pressFxId.take();
             this.hit = hit; this.face = face; this.hoverScale = hoverScale; this.skin = skin;
             this.hasPressed = hasPressed; linked = true;
             weight = 0; scale = 1; pressScale = 1; from = 1; elapsed = 0.15; down = false;
@@ -71,6 +75,7 @@ library UIButtonPressFx requires UISmoothAnim, UIAnimTimer, Hardware {
         }
         // 从活动链摘除一次，最后一个实例负责停止周期回调。
         method onDestroy() {
+            pressFxId id = this;
             if (!linked) {return;}
             linked = false;
             if (prev == 0) {first = next;} else {prev.next = next;}
@@ -78,6 +83,11 @@ library UIButtonPressFx requires UISmoothAnim, UIAnimTimer, Hardware {
             if (first == 0) {ticker.unreg();}
             prev = 0; next = 0; hit = 0; face = 0;
             skin = null; lastSkin = null;
+            id.destroy();
+        }
+        // 先校验活动标记，避免重复将同一编号放回分配器。
+        method destroy() {
+            onDestroy();
         }
         // 每周期仅读一次本地焦点。
         private static method tick() {

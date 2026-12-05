@@ -276,6 +276,18 @@ library UTSelector requires Selector {
         if (frame == 0 || click == 0) {Trace("FAIL: missing page event"); return;}
         click.evaluate(frame);
     }
+    // 连续释放后再并存两个反馈实例，编号必须保持独立。
+    private function verifyFeedbackRelease(integer frame) {
+        uiButtonPressFx first = uiButtonPressFx.bind(frame, 0, 1.0, null, false);
+        uiButtonPressFx second;
+        first.destroy();
+        first.destroy();
+        first = uiButtonPressFx.bind(frame, 0, 1.0, null, false);
+        second = uiButtonPressFx.bind(frame, 0, 1.0, null, false);
+        if (first == second) {Trace("FAIL: duplicate feedback allocation"); return;}
+        first.destroy(); second.destroy();
+        Trace("PASS: repeated feedback destruction preserves independent allocations");
+    }
     private function openSelectorFixture() {
         selectData sd = selectData.create(Player(0), 13);
         sd.title = "分页选择验收";
@@ -298,6 +310,7 @@ library UTSelector requires Selector {
                 height = DzFrameGetRealHeight(v.getMainFrame());
                 if (RAbsBJ(height - 0.19) > 0.001) {Trace("FAIL: selector height " + R2S(height));}
                 else {
+                    verifyFeedbackRelease(v.testHoverFrame(1));
                     for (-3 <= i <= 1) {
                         if (DzFrameGetParent(v.testHoverFrame(i)) != v.getMainFrame()) {Trace("FAIL: hit frame scales with face " + I2S(i));}
                     }
