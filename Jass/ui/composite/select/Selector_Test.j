@@ -334,9 +334,10 @@ library UTSelector requires Selector {
                 if (RAbsBJ(height - 0.19) > 0.001) {Trace("FAIL: selector height " + R2S(height));}
                 else {
                     verifyFeedbackRelease(v.testHoverFrame(1));
-                    for (-3 <= i <= 1) {
+                    for (-3 <= i <= 12) {
                         if (DzFrameGetParent(v.testHoverFrame(i)) != v.getMainFrame()) {Trace("FAIL: hit frame scales with face " + I2S(i));}
                     }
+                    if (DzFrameIsVisible(v.testHoverFrame(2))) {Trace("FAIL: hidden slot remains clickable");}
                     if (!DzFrameGetEnable(v.testHoverFrame(-1)) || !DzFrameGetEnable(v.testHoverFrame(-2))) {Trace("FAIL: disabled native page hit");}
                     Trace("Selector pointer " + R2S(hardware.getMouseX()) + "," + R2S(hardware.getMouseY()) + " focus=" + I2S(DzGetMouseFocus()) + " prev=" + I2S(v.testHoverFrame(-1)));
                     if (uiHashTable(v.testHoverFrame(1)).eventdata.get2() != 13) {Trace("FAIL: native next click");}
@@ -363,6 +364,7 @@ library UTSelector requires Selector {
         selector v = verifiedView;
         if (GetLocalPlayer() != Player(0) || !v.isExist()) {return;}
         if (uiHashTable(v.testHoverFrame(1)).eventdata.get2() != 1) {Trace("FAIL: native prev click after drag");}
+        else if (!DzFrameIsVisible(v.testHoverFrame(12))) {Trace("FAIL: last slot not restored");}
         else {Trace("PASS: native next and prev after drag");}
         DzClickFrame(v.testHoverFrame(-1));
     }
