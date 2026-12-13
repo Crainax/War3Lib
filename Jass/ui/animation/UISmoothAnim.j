@@ -38,12 +38,6 @@ library UISmoothAnim {
             dampVelocity = (velocity - omega * travel) * decay;
             dampValue = target + (offset + travel) * decay;
         }
-        // 兼容只取位移或速度的调用方。
-        static method smoothDamp(real value, real target, real velocity, real response, real dt, boolean getVelocity) -> real {
-            dampStep(value, target, velocity, response, dt);
-            if (getVelocity) {return dampVelocity;}
-            return dampValue;
-        }
     }
 }
 //! endzinc
