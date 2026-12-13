@@ -7,9 +7,7 @@ library UIButtonPressFx requires UISmoothAnim, UIAnimTimer, Hardware {
     public type pressSkinEvent extends function(integer, string);
 
     // 仅负责分配数字编号；活动链自行校验后才把编号交回 Zinc 分配器。
-    private struct pressFxId {
-        static method take() -> thistype {return allocate();}
-    }
+    private struct pressFxId {}
     // 一套同步预建的计时器处理本地命中帧；绑定与解除均不分配同步句柄。
     public struct uiButtonPressFx [] {
         private static uianim ticker = 0;
@@ -18,6 +16,7 @@ library UIButtonPressFx requires UISmoothAnim, UIAnimTimer, Hardware {
         private thistype next;
         private integer hit;
         private integer face;
+        private integer follower;
         private real hoverScale;
         private real from;
         private real elapsed;
@@ -34,10 +33,10 @@ library UIButtonPressFx requires UISmoothAnim, UIAnimTimer, Hardware {
         real scale;
         // 注册本地帧；skin 是完整皮肤前缀，传 null 只计算缩放。
         static method bind(integer hit, integer face, real hoverScale, string skin, boolean hasPressed) -> thistype {
-            thistype this = pressFxId.take();
+            thistype this = pressFxId.allocate();
             this.hit = hit; this.face = face; this.hoverScale = hoverScale; this.skin = skin;
             this.hasPressed = hasPressed; linked = true; enabled = true;
-            paint = 0; owner = 0;
+            paint = 0; owner = 0; follower = 0;
             weight = 0; scale = 1; pressScale = 1; from = 1; elapsed = 0.15; down = false;
             lastSkin = "idle"; prev = 0; next = first;
             if (first != 0) {first.prev = this;}
@@ -58,10 +57,20 @@ library UIButtonPressFx requires UISmoothAnim, UIAnimTimer, Hardware {
                 DzFrameSetTexture(face, skin + "-" + state + ".blp", 0);
             }
         }
+        // 1.27 的子图继承锚点但不继承尺寸缩放。只借用流光帧，销毁前由图标解除。
+        method setScaleFollower(integer frame) {
+            follower = frame;
+            if (frame != 0) {DzFrameSetScale(frame, scale);}
+        }
+        private method applyScale(real k) {
+            if (face != 0) {DzFrameSetScale(face, k);}
+            if (follower != 0) {DzFrameSetScale(follower, k);}
+            scale = k;
+        }
         // 禁用或隐藏后立即清除按压、悬停以及过渡中的外观。
         method reset() {
-            down = false; weight = 0; pressScale = 1; scale = 1; from = 1; elapsed = 0.15;
-            if (face != 0) {DzFrameSetScale(face, 1.0);}
+            down = false; weight = 0; pressScale = 1; from = 1; elapsed = 0.15;
+            applyScale(1.0);
             applySkin("idle");
         }
         // 仅冻结反馈，边界按钮继续占用原命中区，避免焦点穿透至拖拽层。
@@ -90,8 +99,7 @@ library UIButtonPressFx requires UISmoothAnim, UIAnimTimer, Hardware {
             elapsed = RMinBJ(0.15, elapsed + 0.02);
             pressScale = uiSmooth.press(from, down, elapsed);
             k = pressScale * (1.0 + (hoverScale - 1.0) * weight);
-            if (face != 0 && k != scale) {DzFrameSetScale(face, k);}
-            scale = k;
+            if (k != scale) {applyScale(k);}
             if (lastSkin != state) {applySkin(state);}
         }
         #if CURRENT_BUILD_VERSION == VERSION_UNITTEST
@@ -100,22 +108,24 @@ library UIButtonPressFx requires UISmoothAnim, UIAnimTimer, Hardware {
             press(pressed);
             if (hovering) {step(hit);} else {step(0);}
         }
+        // 按下后停一帧供渲染回读，验收方负责复位并重新启用。
+        method testHoldPress() -> real {
+            testStep(true, true);
+            enabled = false;
+            return scale;
+        }
         #endif
         // 从活动链摘除一次，最后一个实例负责停止周期回调。
-        method onDestroy() {
+        method destroy() {
             pressFxId id = this;
             if (!linked) {return;}
             linked = false;
             if (prev == 0) {first = next;} else {prev.next = next;}
             if (next != 0) {next.prev = prev;}
             if (first == 0) {ticker.unreg();}
-            prev = 0; next = 0; hit = 0; face = 0;
+            prev = 0; next = 0; hit = 0; face = 0; follower = 0;
             skin = null; lastSkin = null; paint = 0; owner = 0;
             id.destroy();
-        }
-        // 先校验活动标记，避免重复将同一编号放回分配器。
-        method destroy() {
-            onDestroy();
         }
         // 每周期仅读一次本地焦点。
         private static method tick() {
