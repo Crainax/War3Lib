@@ -16,6 +16,7 @@
 // 本地水平三切按钮。外部通过 hit 定位、拖动和绑定事件，组件统一持有并释放各帧。
 library UISliceButton requires UIButtonPressFx, UIButton, UIImage, UIText, UIExtendResize {
     public struct uiSliceButton {
+        STRUCT_SHARED_METHODS(uiSliceButton)
         uiBtn hit;
         private uiImage face;
         private uiImage left;
@@ -32,15 +33,19 @@ library UISliceButton requires UIButtonPressFx, UIButton, UIImage, UIText, UIExt
             right.setTexture("ui\\xlimon_selector\\action-right-" + state + ".blp");
         }
 
+        // 仅更新按钮文案，保留命中区和布局。
         method setText(string text) -> thistype {
             label.setText(text);
             return this;
         }
 
+        #if CURRENT_BUILD_VERSION == VERSION_UNITTEST
         method getText() -> string {
             return DzFrameGetText(label.ui);
         }
+        #endif
 
+        // 同步显隐命中帧和视觉根，隐藏时复位按压反馈。
         method show(boolean visible) -> thistype {
             fx.setEnabled(visible);
             face.show(visible);
@@ -77,11 +82,16 @@ library UISliceButton requires UIButtonPressFx, UIButton, UIImage, UIText, UIExt
             return setText(text);
         }
 
+        // 先解绑反馈，再按子帧到父帧的顺序释放。
         method onDestroy() {
-            fx.destroy();
-            label.destroy();
-            middle.destroy(); right.destroy(); left.destroy();
-            face.destroy(); hit.destroy();
+            if (!this.isExist()) {return;}
+            fx.destroy(); fx = 0;
+            label.destroy(); label = 0;
+            middle.destroy(); middle = 0;
+            right.destroy(); right = 0;
+            left.destroy(); left = 0;
+            face.destroy(); face = 0;
+            hit.destroy(); hit = 0;
         }
     }
 }
