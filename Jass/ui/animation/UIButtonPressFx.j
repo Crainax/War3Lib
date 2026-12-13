@@ -3,6 +3,9 @@
 // 本地按钮反馈借用固定命中帧与可选视觉帧，帧由调用方持有。
 //! zinc
 library UIButtonPressFx requires UISmoothAnim, UIAnimTimer, Hardware {
+    // 多片皮肤只在状态切换时重绘；回调只允许更新本地视觉帧。
+    public type pressSkinEvent extends function(integer, string);
+
     // 仅负责分配数字编号；活动链自行校验后才把编号交回 Zinc 分配器。
     private struct pressFxId {
         static method take() -> thistype {return allocate();}
@@ -22,6 +25,9 @@ library UIButtonPressFx requires UISmoothAnim, UIAnimTimer, Hardware {
         private boolean down;
         private boolean hasPressed;
         private boolean linked;
+        private boolean enabled;
+        private pressSkinEvent paint;
+        private integer owner;
         private string skin;
         private string lastSkin;
         real weight;
@@ -30,7 +36,8 @@ library UIButtonPressFx requires UISmoothAnim, UIAnimTimer, Hardware {
         static method bind(integer hit, integer face, real hoverScale, string skin, boolean hasPressed) -> thistype {
             thistype this = pressFxId.take();
             this.hit = hit; this.face = face; this.hoverScale = hoverScale; this.skin = skin;
-            this.hasPressed = hasPressed; linked = true;
+            this.hasPressed = hasPressed; linked = true; enabled = true;
+            paint = 0; owner = 0;
             weight = 0; scale = 1; pressScale = 1; from = 1; elapsed = 0.15; down = false;
             lastSkin = "idle"; prev = 0; next = first;
             if (first != 0) {first.prev = this;}
@@ -38,18 +45,34 @@ library UIButtonPressFx requires UISmoothAnim, UIAnimTimer, Hardware {
             ticker.reg();
             return this;
         }
+        // 复合控件自行处理各片贴图，缩放仍作用于公共视觉根。
+        method setPainter(integer owner, pressSkinEvent paint) {
+            this.owner = owner;
+            this.paint = paint;
+            paint.evaluate(owner, lastSkin);
+        }
+        private method applySkin(string state) {
+            lastSkin = state;
+            if (paint != 0) {paint.evaluate(owner, state);}
+            else if (face != 0 && skin != null && skin != "") {
+                DzFrameSetTexture(face, skin + "-" + state + ".blp", 0);
+            }
+        }
         // 禁用或隐藏后立即清除按压、悬停以及过渡中的外观。
         method reset() {
             down = false; weight = 0; pressScale = 1; scale = 1; from = 1; elapsed = 0.15;
-            if (face != 0) {
-                DzFrameSetScale(face, 1.0);
-                if (skin != null && skin != "") {DzFrameSetTexture(face, skin + "-idle.blp", 0);}
-            }
-            lastSkin = "idle";
+            if (face != 0) {DzFrameSetScale(face, 1.0);}
+            applySkin("idle");
+        }
+        // 仅冻结反馈，边界按钮继续占用原命中区，避免焦点穿透至拖拽层。
+        method setEnabled(boolean enabled) {
+            if (this.enabled == enabled) {return;}
+            this.enabled = enabled;
+            if (!enabled) {reset();}
         }
         // 切换按键边沿时从当前缩放继续过渡。
         private method press(boolean active) {
-            if (down == active) {return;}
+            if (!enabled || down == active) {return;}
             down = active; from = pressScale; elapsed = 0;
         }
         // 使用本周期共享的焦点推进本地动画。
@@ -57,6 +80,7 @@ library UIButtonPressFx requires UISmoothAnim, UIAnimTimer, Hardware {
             real target = 0;
             real k;
             string state = "idle";
+            if (!enabled) {return;}
             if (hit == focus) {
                 target = 1;
                 state = "hover";
@@ -68,11 +92,15 @@ library UIButtonPressFx requires UISmoothAnim, UIAnimTimer, Hardware {
             k = pressScale * (1.0 + (hoverScale - 1.0) * weight);
             if (face != 0 && k != scale) {DzFrameSetScale(face, k);}
             scale = k;
-            if (face != 0 && skin != null && skin != "" && lastSkin != state) {
-                DzFrameSetTexture(face, skin + "-" + state + ".blp", 0);
-                lastSkin = state;
-            }
+            if (lastSkin != state) {applySkin(state);}
         }
+        #if CURRENT_BUILD_VERSION == VERSION_UNITTEST
+        // 夹具只驱动反馈计算，不向系统发送输入。
+        method testStep(boolean hovering, boolean pressed) {
+            press(pressed);
+            if (hovering) {step(hit);} else {step(0);}
+        }
+        #endif
         // 从活动链摘除一次，最后一个实例负责停止周期回调。
         method onDestroy() {
             pressFxId id = this;
@@ -82,7 +110,7 @@ library UIButtonPressFx requires UISmoothAnim, UIAnimTimer, Hardware {
             if (next != 0) {next.prev = prev;}
             if (first == 0) {ticker.unreg();}
             prev = 0; next = 0; hit = 0; face = 0;
-            skin = null; lastSkin = null;
+            skin = null; lastSkin = null; paint = 0; owner = 0;
             id.destroy();
         }
         // 先校验活动标记，避免重复将同一编号放回分配器。
