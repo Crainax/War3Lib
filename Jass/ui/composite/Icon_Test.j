@@ -391,7 +391,9 @@ library UTIcon requires Icon {
             if (view.clickBtn != 0 || view.getPressFx() != 0) {Trace("FAIL: plain icon allocated press");}
             face = view.mainImage.ui;
             hit = view.getClickBtn().ui;
-            view.setCornerText("59秒").setTopRightText("Lv.3", 1).show(true).enablePressFx();
+            view.setCornerText("59秒").setTopRightText("Lv.3", 1).grow(growdata[ICONGROW_2]).show(true).enablePressFx();
+            if (DzFrameGetParent(view.glowImage.ui) != face || DzFrameGetParent(view.cornerShade.ui) != face ||
+                DzFrameGetParent(view.topRightShade.ui) != face) {Trace("FAIL: icon decoration migration");}
             fx = view.getPressFx();
             view.enablePressFx();
             if (fx == 0 || view.getPressFx() != fx || view.getClickBtn().ui != hit || DzFrameGetParent(hit) != DzGetGameUI()) {

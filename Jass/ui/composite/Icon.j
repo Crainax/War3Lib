@@ -158,10 +158,13 @@ library Icon requires BaseAnim, GrowData, UIText, UIImage,UIBorder, UIButton,UIE
             if (!glowImage.isExist()) {
                 if (isSimple) {
                     glowImage = uiImage.create(uilayer.lv[1]); // 创建流光图片 -> 到最底层
+                } else if (getPressFx() != 0) {
+                    glowImage = uiImage.create(mainImage.ui);
+                    getPressFx().setScaleFollower(glowImage.ui);
+                    DzFrameSetIgnoreTrackEvents(glowImage.ui, true);
                 } else {
                     glowImage = uiImage.create(this.parent);
                 }
-                if (getPressFx() != 0) {DzFrameSetIgnoreTrackEvents(glowImage.ui, true);}
                 glowImage.setPoint(ANCHOR_CENTER, mainImage.ui, ANCHOR_CENTER, 0, 0);
             }
             glowImage.show(true); // 显示流光
@@ -183,7 +186,8 @@ library Icon requires BaseAnim, GrowData, UIText, UIImage,UIBorder, UIButton,UIE
                 glowAnim.destroy();
                 glowAnim = 0;
             }
-            if (glowImage.isExist()) { //
+            if (glowImage.isExist()) {
+                if (getPressFx() != 0) {getPressFx().setScaleFollower(0);}
                 glowImage.destroy();
                 glowImage = 0;
             }
@@ -375,6 +379,7 @@ library Icon requires BaseAnim, GrowData, UIText, UIImage,UIBorder, UIButton,UIE
             return clickBtn;
         }
 
+        // 锚点移交或改为固定定位时，解除原帧的自适应重排。
         private static method detachResizePoint(integer frame) {
             rePointer ptr = LoadInteger(HASH_UI, frame, HASH_KEY_UI_EXTEND_REPOINTER);
             if (ptr != 0) {
@@ -404,11 +409,15 @@ library Icon requires BaseAnim, GrowData, UIText, UIImage,UIBorder, UIButton,UIE
             } else if (spRelative != 0) {
                 clickBtn.setPoint(spAnchor, spRelative, spRelativeAnchor, spOffsetX, spOffsetY);
             }
-            mainImage.clearPoint().setPoint(ANCHOR_CENTER, clickBtn.ui, ANCHOR_CENTER, 0, 0);
+            mainImage.setClip(false).clearPoint().setPoint(ANCHOR_CENTER, clickBtn.ui, ANCHOR_CENTER, 0, 0);
             // 已先创建角标、流光时也要跟随后续缩放与显隐。
             if (cornerShade.isExist()) {DzFrameSetParent(cornerShade.ui, mainImage.ui);}
             if (topRightShade.isExist()) {DzFrameSetParent(topRightShade.ui, mainImage.ui);}
-            if (glowImage.isExist()) {DzFrameSetIgnoreTrackEvents(glowImage.ui, true);}
+            if (glowImage.isExist()) {
+                DzFrameSetParent(glowImage.ui, mainImage.ui);
+                fx.setScaleFollower(glowImage.ui);
+                DzFrameSetIgnoreTrackEvents(glowImage.ui, true);
+            }
             DzFrameSetIgnoreTrackEvents(mainImage.ui, true);
             DzFrameSetPriority(clickBtn.ui, 2);
             clickBtn.show(visible);
