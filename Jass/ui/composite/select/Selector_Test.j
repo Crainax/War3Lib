@@ -270,16 +270,39 @@ library UTSelector requires Selector {
 // 自动验收分页、边界与提示归属。
 #ifdef SELECTOR_V2_ACCEPTANCE
     private selector verifiedView = 0;
-    private function clickPage(selector view, integer direction) {
-        integer frame = view.testHoverFrame(direction);
-        uiEvent click = LoadInteger(HASH_UI,frame,HASH_KEY_UI_SIMPLE_EVENT_CLICK);
-        if (frame == 0 || click == 0) {Trace("FAIL: missing page event"); return;}
-        click.evaluate(frame);
+    // 只调用游戏内原生点击；拖动使用与硬件事件相同的面板坐标入口。
+    private function dragAndAdvance() {
+        selector v = verifiedView;
+        integer drag;
+        real x; real y;
+        if (GetLocalPlayer() != Player(0) || !v.isExist()) {return;}
+        drag = v.testHoverFrame(-4);
+        x = hardware.getMouseX();
+        y = hardware.getMouseY();
+        uiDragger.begin(drag);
+        uiDragger.moveMouse(x + 0.03, y + 0.08);
+        uiDragger.releaseMouse();
+        if (RAbsBJ(DzFrameGetPointX(v.getMainFrame(), ANCHOR_CENTER) - 0.43) > 0.001) {
+            Trace("FAIL: drag position " + R2S(DzFrameGetPointX(v.getMainFrame(), ANCHOR_CENTER)));
+        }
+        DzClickFrame(v.testHoverFrame(-2));
+        // 若实际指针处于拖拽可达区域，将左箭头移到它下方，下一帧记录原生焦点。
+        if (x >= 0.15 && x <= 0.49 && y >= 0.25 && y <= 0.50) {
+            uiDragger.begin(drag);
+            uiDragger.moveMouse(x + x + 0.145 * GetResizeRate() - 0.43, y + y - 0.33);
+            uiDragger.releaseMouse();
+        }
     }
     // 连续释放后再并存两个反馈实例，编号必须保持独立。
     private function verifyFeedbackRelease(integer frame) {
         uiButtonPressFx first = uiButtonPressFx.bind(frame, 0, 1.0, null, false);
         uiButtonPressFx second;
+        first.setEnabled(false);
+        first.testStep(true, true);
+        if (first.scale != 1.0 || first.weight != 0.0) {Trace("FAIL: disabled button animated");}
+        first.setEnabled(true);
+        first.testStep(true, true);
+        if (first.scale >= 1.0 || first.weight <= 0.0) {Trace("FAIL: feedback did not resume");}
         first.destroy();
         first.destroy();
         first = uiButtonPressFx.bind(frame, 0, 1.0, null, false);
@@ -314,15 +337,41 @@ library UTSelector requires Selector {
                     for (-3 <= i <= 1) {
                         if (DzFrameGetParent(v.testHoverFrame(i)) != v.getMainFrame()) {Trace("FAIL: hit frame scales with face " + I2S(i));}
                     }
-                    clickPage(v,-2); clickPage(v,-2);
-                    if (uiHashTable(v.testHoverFrame(1)).eventdata.get2() != 13) {Trace("FAIL: final page wrapped");}
-                    clickPage(v,-1); clickPage(v,-1);
-                    if (uiHashTable(v.testHoverFrame(1)).eventdata.get2() != 1) {Trace("FAIL: first page wrapped");}
-                    else {Trace("PASS: selector owner frame, refresh, panel height and page boundaries");}
+                    if (!DzFrameGetEnable(v.testHoverFrame(-1)) || !DzFrameGetEnable(v.testHoverFrame(-2))) {Trace("FAIL: disabled native page hit");}
+                    Trace("Selector pointer " + R2S(hardware.getMouseX()) + "," + R2S(hardware.getMouseY()) + " focus=" + I2S(DzGetMouseFocus()) + " prev=" + I2S(v.testHoverFrame(-1)));
+                    if (uiHashTable(v.testHoverFrame(1)).eventdata.get2() != 13) {Trace("FAIL: native next click");}
+                    DzClickFrame(v.testHoverFrame(-2));
                 }
             }
         } else if (v != 0) {Trace("FAIL: selector non-owner received view");}
         else {Trace("PASS: selector non-owner has no view");}
+    }
+    // DzClickFrame 在后续帧派发，不在调用栈内读取结果。
+    private function goBack() {
+        selector v = verifiedView;
+        integer prev;
+        uiEvent enter;
+        if (GetLocalPlayer() != Player(0) || !v.isExist()) {return;}
+        if (uiHashTable(v.testHoverFrame(1)).eventdata.get2() != 13) {Trace("FAIL: final page wrapped");}
+        prev = v.testHoverFrame(-1);
+        enter = LoadInteger(HASH_UI, prev, HASH_KEY_UI_SIMPLE_EVENT_ENTER);
+        if (enter != 0) {enter.evaluate(prev);}
+        if (!tipUI.owns(prev)) {Trace("FAIL: prev hover owner");}
+        DzClickFrame(prev);
+    }
+    private function checkBack() {
+        selector v = verifiedView;
+        if (GetLocalPlayer() != Player(0) || !v.isExist()) {return;}
+        if (uiHashTable(v.testHoverFrame(1)).eventdata.get2() != 1) {Trace("FAIL: native prev click after drag");}
+        else {Trace("PASS: native next and prev after drag");}
+        DzClickFrame(v.testHoverFrame(-1));
+    }
+    private function checkFirst() {
+        selector v = verifiedView;
+        if (GetLocalPlayer() == Player(0) && v.isExist()) {
+            if (uiHashTable(v.testHoverFrame(1)).eventdata.get2() != 1) {Trace("FAIL: first page wrapped");}
+            else {Trace("PASS: selector owner frame, refresh, panel height and page boundaries");}
+        }
         Trace("[UT_DONE] selector_v2");
     }
 #endif
@@ -338,7 +387,9 @@ library UTSelector requires Selector {
 		tr = null;
 // 进入游戏后启动本组断言。
 #ifdef SELECTOR_V2_ACCEPTANCE
-        UnitTestAutoTimer(2.0,0.5,function openSelectorFixture,function verifySelector);
+        UnitTestAutoTimer(2.0,0.5,function openSelectorFixture,function dragAndAdvance);
+        UnitTestAutoTimer(2.9,0.4,function verifySelector,function goBack);
+        UnitTestAutoTimer(3.7,0.4,function checkBack,function checkFirst);
 #endif
 
 		UnitTestRegisterChatEvent(function () {

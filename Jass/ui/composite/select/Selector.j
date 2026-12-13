@@ -14,8 +14,7 @@
 #define SELECT_FX_CLOSE 13
 #define SELECT_FX_PREV 14
 #define SELECT_FX_NEXT 15
-#define SELECT_FX_ACTION 16
-#define SELECT_FX_CAPACITY 17
+#define SELECT_FX_CAPACITY 16
 #define SELECT_UI_MAX_COUNT 12    //一页图标的数量
 #define SIZE_ICON_SELECT    0.035 //图标大小
 #define SIZE_ICON_GAP_X     0.01  //图标间隔(横)
@@ -23,9 +22,6 @@
 #define SELECTDATA_FORCE_MAX    100  // 强制处理的 selectData 最大遍历上限
 #define SELECTOR_FORCE_CLEAN_MAX 10  // 本地清理的 selector 最大遍历上限
 
-//# dependency:resource/ui/xlimon_selector/action-hover.blp
-//# dependency:resource/ui/xlimon_selector/action-idle.blp
-//# dependency:resource/ui/xlimon_selector/action-pressed.blp
 //# dependency:resource/ui/xlimon_selector/close-hover.blp
 //# dependency:resource/ui/xlimon_selector/close-idle.blp
 //# dependency:resource/ui/xlimon_selector/next-hover.blp
@@ -37,7 +33,7 @@
 //# dependency:resource/ui/xlimon_selector/prev-pressed.blp
 //# dependency:map/fonts/YaHeiBold.ttf
 
-library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,CardSelector,UIButtonPressFx {
+library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,CardSelector,UIButtonPressFx,UISliceButton {
 
     public  hashtable HASH_SELECT     = InitHashtable();  //存放数据
     private selectData currentSD      = 0;                //回调参数
@@ -119,16 +115,14 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
         private uiImage    uiMain;                        //UI整体框架（背景）
         private uiBtn      uiMainButton;                  //UI整体框架按钮
         private uiText     uiTitle;                       //标题
-        private uiImage    uiBtn1Image;                   //刷新按钮图标
-        private uiText     uiBtn1Text;                    //刷新按钮文字
-        private uiBtn      uiBtn1Button;                  //刷新按钮
+        private uiSliceButton uiBtn1;                    // 底部功能按钮
         private uiImage    uiCloseImage;                  //关闭图标
         private uiBtn      uiCloseButton;                 //关闭图标按钮
         private uiImage    uiPageUpImage;                 //上一页图标
         private uiImage    uiPageDownImage;               //下一页图标
         private uiBtn      uiPageUpButton;                //上一页按钮
         private uiBtn      uiPageDownButton;              //下一页按钮
-        private uiButtonPressFx feedback[SELECT_FX_CAPACITY]; // 12 个槽位及分页、关闭、底部动作
+        private uiButtonPressFx feedback[SELECT_FX_CAPACITY]; // 12 个槽位及分页、关闭
         private integer    currentPage;                   //当前页码
         private integer    totalPage;                     //总页码
 
@@ -169,10 +163,10 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
             }
 
             if (totalPage > 1) {
-                DzFrameSetEnable(uiPageUpButton.ui, currentPage > 1);
-                DzFrameSetEnable(uiPageDownButton.ui, currentPage < totalPage);
-                if (currentPage > 1) {uiPageUpImage.setAlpha(255);} else {feedback[SELECT_FX_PREV].reset(); uiPageUpImage.setAlpha(120);}
-                if (currentPage < totalPage) {uiPageDownImage.setAlpha(255);} else {feedback[SELECT_FX_NEXT].reset(); uiPageDownImage.setAlpha(120);}
+                feedback[SELECT_FX_PREV].setEnabled(currentPage > 1);
+                feedback[SELECT_FX_NEXT].setEnabled(currentPage < totalPage);
+                if (currentPage > 1) {uiPageUpImage.setAlpha(255);} else {uiPageUpImage.setAlpha(120);}
+                if (currentPage < totalPage) {uiPageDownImage.setAlpha(255);} else {uiPageDownImage.setAlpha(120);}
             }
 
             // 更新每个图标的内容
@@ -259,11 +253,7 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
                 }
             }
 
-            if (sd.trBtn1 == null && uiBtn1Image != 0) { //点了刷新按钮后可能要删除
-                uiBtn1Button.show(false);
-                feedback[SELECT_FX_ACTION].reset();
-                uiBtn1Image.show(false);
-            }
+            if (sd.trBtn1 == null && uiBtn1 != 0) {uiBtn1.show(false);}
 
         }
 
@@ -294,7 +284,8 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
             if (index == 0 && uiCloseButton != 0) { return uiCloseButton.ui; }
             if (index == -1 && uiPageUpButton != 0) { return uiPageUpButton.ui; }
             if (index == -2 && uiPageDownButton != 0) { return uiPageDownButton.ui; }
-            if (index == -3 && uiBtn1Button != 0) { return uiBtn1Button.ui; }
+            if (index == -3 && uiBtn1 != 0) { return uiBtn1.hit.ui; }
+            if (index == -4) {return uiMainButton.ui;}
             return 0;
         }
         #endif
@@ -324,6 +315,7 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
         //创建选择支持异步调用
         static method create (player p,selectData sd) -> thistype {
             integer i;
+            real actionWidth;
             thistype this = 0;
             if (!sd.isExist()) {
                 DisplayImportantTimedTextToPlayer(GetLocalPlayer(), 0, 0, 60, "selector.create: selectData not exist");
@@ -360,6 +352,7 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
                 .enableDrag(uiMain.ui,0.15, 0.65, 0.25, 0.5)
                 .setDragPosition(0.4,0.25)
                 .onMouseWheel(function selector.onMouseWheelFrame);
+            DzFrameSetPriority(uiMainButton.ui, 0);
             uiHashTable(uiMainButton.ui).eventdata.bind(this);
 
             uiTitle = uiText.create(uiMain.ui)
@@ -408,6 +401,9 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
                         music[MUSIC_INDEX_BTN_CLICK].play();
                     });
                 icon[i].mainImage.exRePoint(ANCHOR_CENTER, slotHit[i].ui, ANCHOR_CENTER, 0, 0);
+                DzFrameSetIgnoreTrackEvents(icon[i].mainImage.ui, true);
+                DzFrameSetPriority(icon[i].mainImage.ui, 1);
+                DzFrameSetPriority(slotHit[i].ui, 2);
                 uiHashTable(slotHit[i].ui).eventdata.bind(this);
 
                 feedback[i] = uiButtonPressFx.bind(slotHit[i].ui, icon[i].mainImage.ui, 1.0, null, false);
@@ -440,6 +436,9 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
                         syncBus.DzSyncDataEx("Select","C,"+I2S(this.sd)+","+I2S(this.sessionToken)); //触发数据传送
                         music[MUSIC_INDEX_BTN_CLICK].play();
                     });
+                DzFrameSetIgnoreTrackEvents(uiCloseImage.ui, true);
+                DzFrameSetPriority(uiCloseImage.ui, 1);
+                DzFrameSetPriority(uiCloseButton.ui, 2);
                 uiHashTable(uiCloseButton.ui).eventdata.bind(this);
                 feedback[SELECT_FX_CLOSE] = uiButtonPressFx.bind(uiCloseButton.ui, uiCloseImage.ui, 1.0, "ui\\xlimon_selector\\close", false);
             }
@@ -454,6 +453,7 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
                     .exRePoint(ANCHOR_CENTER, uiMain.ui, ANCHOR_LEFT, 0.0148, 0)
                     .spEnter(function(integer frame) {
                         thistype this = uiHashTable(frame).eventdata.get();
+                        if (currentPage <= 1) {return;}
                         tipUI.showTitle(frame,"上一页");
                         tipUI.placeNearFrame(uiPageUpImage.ui,true);
                         music[MUSIC_INDEX_BTN_OVER_1].play();
@@ -467,6 +467,9 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
                         currentPage -= 1;
                         this.refreshContent();
                     });
+                DzFrameSetIgnoreTrackEvents(uiPageUpImage.ui, true);
+                DzFrameSetPriority(uiPageUpImage.ui, 1);
+                DzFrameSetPriority(uiPageUpButton.ui, 2);
                 uiHashTable(uiPageUpButton.ui).eventdata.bind(this);
                 feedback[SELECT_FX_PREV] = uiButtonPressFx.bind(uiPageUpButton.ui, uiPageUpImage.ui, 1.0, "ui\\xlimon_selector\\prev", true);
 
@@ -479,6 +482,7 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
                     .exRePoint(ANCHOR_CENTER, uiMain.ui, ANCHOR_RIGHT, -0.0148, 0)
                     .spEnter(function(integer frame) {
                         thistype this = uiHashTable(frame).eventdata.get();
+                        if (currentPage >= totalPage) {return;}
                         tipUI.showTitle(frame,"下一页");
                         tipUI.placeNearFrame(uiPageDownImage.ui,true);
                         music[MUSIC_INDEX_BTN_OVER_1].play();
@@ -492,30 +496,24 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
                         currentPage += 1;
                         this.refreshContent();
                     });
+                DzFrameSetIgnoreTrackEvents(uiPageDownImage.ui, true);
+                DzFrameSetPriority(uiPageDownImage.ui, 1);
+                DzFrameSetPriority(uiPageDownButton.ui, 2);
                 uiHashTable(uiPageDownButton.ui).eventdata.bind(this);
                 feedback[SELECT_FX_NEXT] = uiButtonPressFx.bind(uiPageDownButton.ui, uiPageDownImage.ui, 1.0, "ui\\xlimon_selector\\next", true);
             }
 
             if (sd.trBtn1 != null) { // 创建功能按钮
-                uiBtn1Image = uiImage.create(uiMain.ui)
-                    .exReSize(130.0/1800.0,52.0/1800.0)
-                    .setTexture("ui\\xlimon_selector\\action-idle.blp")
-                    .exRePoint(ANCHOR_BOTTOM, uiMain.ui, ANCHOR_BOTTOM, 0,12.0/1800.0);
-                uiBtn1Text = uiText.create(uiBtn1Image.ui)
-                    .setAllPoint(uiBtn1Image.ui)
-                    .setAlign(4)
-                    .setText(sd.btn1Text);
-                DzFrameSetFont(uiBtn1Text.ui, "fonts\\YaHeiBold.ttf", 0.011, 0);
-                uiBtn1Button = uiBtn.create(uiMain.ui)
-                    .exReSize(130.0/1800.0,52.0/1800.0)
-                    .exRePoint(ANCHOR_BOTTOM, uiMain.ui, ANCHOR_BOTTOM, 0,12.0/1800.0)
+                // 按 UTF-8 字节估算中文宽度，短标题保留原宽，长标题不越过面板。
+                actionWidth = RMaxBJ(130.0/1800.0, RMinBJ(0.28, 0.026 + StringLength(sd.btn1Text) * 0.004));
+                uiBtn1 = uiSliceButton.create(uiMain.ui, actionWidth, 52.0/1800.0, sd.btn1Text);
+                uiHashTable(uiBtn1.hit.ui).eventdata.bind(this);
+                uiBtn1.hit.exRePoint(ANCHOR_BOTTOM, uiMain.ui, ANCHOR_BOTTOM, 0, 12.0/1800.0)
                     .spClick(function(integer frame) {
                         thistype this = uiHashTable(frame).eventdata.get();
                         syncBus.DzSyncDataEx("Select","F,"+I2S(this.sd)+","+I2S(this.sessionToken)); //触发数据传送
                         music[MUSIC_INDEX_BTN_CLICK].play();
                     });
-                uiHashTable(uiBtn1Button.ui).eventdata.bind(this);
-                feedback[SELECT_FX_ACTION] = uiButtonPressFx.bind(uiBtn1Button.ui, uiBtn1Image.ui, 1.0, "ui\\xlimon_selector\\action", true);
             }
 
             refreshContent();
@@ -535,7 +533,7 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
             }
             enteredPos = 0;
             sessionToken = 0;
-            for (1 <= j <= SELECT_FX_ACTION) {
+            for (1 <= j <= SELECT_FX_NEXT) {
                 if (feedback[j] != 0) {feedback[j].destroy(); feedback[j] = 0;}
             }
             // 销毁icon数组及下方文字
@@ -557,9 +555,7 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
             if (uiPageDownButton != 0) { uiPageDownButton.destroy(); uiPageDownButton = 0; }
             if (uiPageUpImage != 0) { uiPageUpImage.destroy(); uiPageUpImage = 0; }
             if (uiPageDownImage != 0) { uiPageDownImage.destroy(); uiPageDownImage = 0; }
-            if (uiBtn1Button != 0) { uiBtn1Button.destroy(); uiBtn1Button = 0; }
-            if (uiBtn1Text != 0) { uiBtn1Text.destroy(); uiBtn1Text = 0; }
-            if (uiBtn1Image != 0) { uiBtn1Image.destroy(); uiBtn1Image = 0; }
+            if (uiBtn1 != 0) {uiBtn1.destroy(); uiBtn1 = 0;}
             if (uiCloseButton != 0) { uiCloseButton.destroy(); uiCloseButton = 0; }
             if (uiCloseImage != 0) { uiCloseImage.destroy(); uiCloseImage = 0; }
             if (uiMainButton != 0) { uiMainButton.destroy(); uiMainButton = 0; }
@@ -1055,7 +1051,6 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
 #undef SELECT_FX_CLOSE
 #undef SELECT_FX_PREV
 #undef SELECT_FX_NEXT
-#undef SELECT_FX_ACTION
 #undef SELECT_FX_CAPACITY
 #undef SELECT_UI_MAX_COUNT
 #undef SIZE_ICON_SELECT
