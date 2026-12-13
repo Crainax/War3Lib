@@ -38,7 +38,7 @@
 /*
 [按钮]整合到了一起
 */
-library Icon requires BaseAnim, GrowData, UIText, UIImage,UIBorder, UIButton,UIExtendResize,UILayer{
+library Icon requires BaseAnim, GrowData, UIText, UIImage,UIBorder, UIButton,UIExtendResize,UILayer,UIButtonPressFx{
 
     public struct icon {
         // UI组件
@@ -86,6 +86,8 @@ library Icon requires BaseAnim, GrowData, UIText, UIImage,UIBorder, UIButton,UIE
             cornerShade   = 0;
             cornerText    = 0;
             clickBtn      = 0;
+            isResize = false;
+            spRelative = 0;
             glowImage     = 0;
 
             // 动画相关
@@ -159,6 +161,7 @@ library Icon requires BaseAnim, GrowData, UIText, UIImage,UIBorder, UIButton,UIE
                 } else {
                     glowImage = uiImage.create(this.parent);
                 }
+                if (getPressFx() != 0) {DzFrameSetIgnoreTrackEvents(glowImage.ui, true);}
                 glowImage.setPoint(ANCHOR_CENTER, mainImage.ui, ANCHOR_CENTER, 0, 0);
             }
             glowImage.show(true); // 显示流光
@@ -187,14 +190,22 @@ library Icon requires BaseAnim, GrowData, UIText, UIImage,UIBorder, UIButton,UIE
             return this;
         }
 
+        // 普通图标不分配反馈实例，启用时才借用主图上的哈希项。
+        method getPressFx() -> uiButtonPressFx {
+            if (clickBtn == 0 || isSimple) {return 0;}
+            return LoadInteger(HASH_UI, mainImage.ui, HASH_KEY_UI_ICON_PRESS_FX);
+        }
+
         // 设置尺寸
         method setSize(real x, real y) -> thistype {
             if (!this.isExist()) {return this;}
-            if (sizeX <= 0 || sizeY <= 0) {return this;}
+            if (x <= 0 || y <= 0) {return this;}
             if (isResize) {
                 mainImage.exReSize(x, y);
+                if (getPressFx() != 0) {clickBtn.exReSize(x, y);}
             } else {
                 mainImage.setSize(x, y);
+                if (getPressFx() != 0) {clickBtn.setSize(x, y);}
             }
             sizeX = x;
             sizeY = y;
@@ -230,6 +241,8 @@ library Icon requires BaseAnim, GrowData, UIText, UIImage,UIBorder, UIButton,UIE
                 padding = cornerPadding;
                 if (isSimple) {
                     cornerShade = uiBorder.createCornerBorder(uilayer.lv[1]);
+                } else if (getPressFx() != 0) {
+                    cornerShade = uiBorder.createCornerBorder(mainImage.ui);
                 } else {
                     cornerShade = uiBorder.createCornerBorder(this.parent);
                 }
@@ -303,6 +316,8 @@ library Icon requires BaseAnim, GrowData, UIText, UIImage,UIBorder, UIButton,UIE
                 padding = topRightPadding;
                 if (isSimple) {
                     topRightShade = uiImage.create(uilayer.lv[1]);
+                } else if (getPressFx() != 0) {
+                    topRightShade = uiImage.create(mainImage.ui);
                 } else {
                     topRightShade = uiImage.create(this.parent);
                 }
@@ -360,6 +375,47 @@ library Icon requires BaseAnim, GrowData, UIText, UIImage,UIBorder, UIButton,UIE
             return clickBtn;
         }
 
+        private static method detachResizePoint(integer frame) {
+            rePointer ptr = LoadInteger(HASH_UI, frame, HASH_KEY_UI_EXTEND_REPOINTER);
+            if (ptr != 0) {
+                RemoveSavedInteger(HASH_UI, frame, HASH_KEY_UI_EXTEND_REPOINTER);
+                ptr.destroy();
+            }
+        }
+
+        // 普通图标可在定位前后开启。固定按钮接管外部锚点，所有缩放围绕其中心。
+        method enablePressFx() -> thistype {
+            boolean visible;
+            uiButtonPressFx fx;
+            rePointer ptr;
+            if (!this.isExist() || isSimple || getPressFx() != 0) {return this;}
+            visible = DzFrameIsVisible(mainImage.ui);
+            if (clickBtn.isExist()) {
+                clickBtn.clearPoint();
+                DzFrameSetParent(clickBtn.ui, parent);
+            } else {clickBtn = uiBtn.create(parent);}
+            fx = uiButtonPressFx.bind(clickBtn.ui, mainImage.ui, 1.0, null, false);
+            SaveInteger(HASH_UI, mainImage.ui, HASH_KEY_UI_ICON_PRESS_FX, fx);
+            setSize(sizeX, sizeY);
+            ptr = LoadInteger(HASH_UI, mainImage.ui, HASH_KEY_UI_EXTEND_REPOINTER);
+            if (ptr != 0) {
+                clickBtn.exRePoint(ptr.anchor, ptr.relative, ptr.relativeAnchor, ptr.offsetX, ptr.offsetY);
+                thistype.detachResizePoint(mainImage.ui);
+            } else if (spRelative != 0) {
+                clickBtn.setPoint(spAnchor, spRelative, spRelativeAnchor, spOffsetX, spOffsetY);
+            }
+            mainImage.clearPoint().setPoint(ANCHOR_CENTER, clickBtn.ui, ANCHOR_CENTER, 0, 0);
+            // 已先创建角标、流光时也要跟随后续缩放与显隐。
+            if (cornerShade.isExist()) {DzFrameSetParent(cornerShade.ui, mainImage.ui);}
+            if (topRightShade.isExist()) {DzFrameSetParent(topRightShade.ui, mainImage.ui);}
+            if (glowImage.isExist()) {DzFrameSetIgnoreTrackEvents(glowImage.ui, true);}
+            DzFrameSetIgnoreTrackEvents(mainImage.ui, true);
+            DzFrameSetPriority(clickBtn.ui, 2);
+            clickBtn.show(visible);
+            fx.setEnabled(visible);
+            return this;
+        }
+
         // 设置图标贴图
         method setTexture(string path) -> thistype {
             if (!this.isExist()) {return this;}
@@ -371,17 +427,15 @@ library Icon requires BaseAnim, GrowData, UIText, UIImage,UIBorder, UIButton,UIE
         // 原生的话1个点就行, 不要设太多点
         method setPoint (integer anchor, integer relative, integer relativeAnchor, real offsetX, real offsetY) -> thistype {
             if (!this.isExist()) {return this;}
-            if (isSimple) {
-                mainImage.clearPoint()
-                    .setPoint(anchor,relative,relativeAnchor,offsetX,offsetY);
-                this.spAnchor         = anchor;
-                this.spRelative       = relative;
-                this.spRelativeAnchor = relativeAnchor;
-                this.spOffsetX        = offsetX;
-                this.spOffsetY        = offsetY;
+            if (getPressFx() != 0) {
+                // 切回固定锚点后，旧的自适应回调不能再重排按钮。
+                thistype.detachResizePoint(clickBtn.ui);
+                clickBtn.clearPoint().setPoint(anchor, relative, relativeAnchor, offsetX, offsetY);
             } else {
-                mainImage.setPoint(anchor,relative,relativeAnchor,offsetX,offsetY);
-
+                if (isSimple) {mainImage.clearPoint();}
+                mainImage.setPoint(anchor, relative, relativeAnchor, offsetX, offsetY);
+                spAnchor = anchor; spRelative = relative; spRelativeAnchor = relativeAnchor;
+                spOffsetX = offsetX; spOffsetY = offsetY;
             }
             return this;
         }
@@ -398,8 +452,9 @@ library Icon requires BaseAnim, GrowData, UIText, UIImage,UIBorder, UIButton,UIE
                 this.spRelativeAnchor = relativeAnchor;
                 this.spOffsetX        = offsetX;
                 this.spOffsetY        = offsetY;
+            } else if (getPressFx() != 0) {
+                clickBtn.exRePoint(anchor, relative, relativeAnchor, offsetX, offsetY);
             } else {
-                // 非原生图标：直接把 exRePoint 代理给内部的 uiImage
                 mainImage.exRePoint(anchor,relative,relativeAnchor,offsetX,offsetY);
             }
             return this;
@@ -407,6 +462,7 @@ library Icon requires BaseAnim, GrowData, UIText, UIImage,UIBorder, UIButton,UIE
 
         // 显示/隐藏整个图标(Simple无效)
         method show(boolean flag) -> thistype {
+            uiButtonPressFx fx;
             if (!this.isExist()) {return this;}
             if (isSimple) { //原生就移到屏幕外
                 if (flag) { //显示
@@ -417,6 +473,8 @@ library Icon requires BaseAnim, GrowData, UIText, UIImage,UIBorder, UIButton,UIE
                         .setPoint(ANCHOR_CENTER, DzGetGameUI(), ANCHOR_CENTER, -0.8, 0.0);
                 }
             } else { //非原生才能用这个函数
+                fx = getPressFx();
+                if (fx != 0) {fx.setEnabled(flag); clickBtn.show(flag);}
                 mainImage.show(flag);
                 if (glowImage.isExist()) {
                     glowImage.show(flag);
@@ -426,6 +484,11 @@ library Icon requires BaseAnim, GrowData, UIText, UIImage,UIBorder, UIButton,UIE
         }
 
         method onDestroy() {
+            uiButtonPressFx fx = getPressFx();
+            if (fx != 0) {
+                RemoveSavedInteger(HASH_UI, mainImage.ui, HASH_KEY_UI_ICON_PRESS_FX);
+                fx.destroy();
+            }
             if (glowAnim.isExist()) { glowAnim.destroy(); glowAnim = 0; }
             if (shadowImage.isExist()) { shadowImage.destroy(); shadowImage = 0; }
             if (cornerShade.isExist()) { cornerShade.destroy(); cornerShade = 0; }

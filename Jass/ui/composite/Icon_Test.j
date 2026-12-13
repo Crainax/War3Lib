@@ -376,9 +376,58 @@ library UTIcon requires Icon {
 		p = null;
 	}
 
+#ifdef ICON_PRESS_ACCEPTANCE
+    // 验证已有按钮与自适应锚点迁移，尤其是先定位、后启用时的销毁与复用。
+    private function verifyIconPress() {
+        icon view;
+        integer hit;
+        integer face;
+        uiButtonPressFx fx;
+        integer points = rePointer.size;
+        integer sizes = resizer.size;
+        if (GetLocalPlayer() == Player(0)) {
+            view = icon.create(DzGetGameUI()).enableResize().setSize(0.035, 0.035)
+                .exRePoint(ANCHOR_TOPRIGHT, DzGetGameUI(), ANCHOR_TOPRIGHT, -0.1, -0.1);
+            if (view.clickBtn != 0 || view.getPressFx() != 0) {Trace("FAIL: plain icon allocated press");}
+            face = view.mainImage.ui;
+            hit = view.getClickBtn().ui;
+            view.setCornerText("59秒").setTopRightText("Lv.3", 1).show(true).enablePressFx();
+            fx = view.getPressFx();
+            view.enablePressFx();
+            if (fx == 0 || view.getPressFx() != fx || view.getClickBtn().ui != hit || DzFrameGetParent(hit) != DzGetGameUI()) {
+                Trace("FAIL: late or repeated icon press binding");
+            }
+            if (HaveSavedInteger(HASH_UI, face, HASH_KEY_UI_EXTEND_REPOINTER) ||
+                !HaveSavedInteger(HASH_UI, hit, HASH_KEY_UI_EXTEND_REPOINTER) || !DzFrameGetPointValid(face, ANCHOR_CENTER)) {
+                Trace("FAIL: icon anchor migration");
+            }
+            view.setPoint(ANCHOR_BOTTOMLEFT, DzGetGameUI(), ANCHOR_BOTTOMLEFT, 0.005, 0.16);
+            if (HaveSavedInteger(HASH_UI, hit, HASH_KEY_UI_EXTEND_REPOINTER) || !DzFrameGetPointValid(hit, ANCHOR_BOTTOMLEFT)) {
+                Trace("FAIL: icon plain anchor");
+            }
+            view.exRePoint(ANCHOR_CENTER, DzGetGameUI(), ANCHOR_CENTER, 0, 0);
+            fx.testStep(true, true);
+            view.destroy();
+            if (HaveSavedInteger(HASH_UI, face, HASH_KEY_UI_ICON_PRESS_FX) || HaveSavedInteger(HASH_UI, hit, HASH_KEY_UI_EXTEND_REPOINTER)) {
+                Trace("FAIL: icon press cleanup");
+            }
+            view = icon.create(DzGetGameUI());
+            if (view.isResize || view.getPressFx() != 0 || view.clickBtn != 0) {Trace("FAIL: stale icon reuse");}
+            else {Trace("PASS: icon reuse starts without resize or click state");}
+            view.destroy();
+        }
+        if (rePointer.size != points || resizer.size != sizes) {Trace("FAIL: leaked resize bindings");}
+        else {Trace("PASS: local resize binding counts unchanged");}
+        Trace("[UT_DONE] icon_press");
+    }
+#endif
+
 	function onInit () {
 		//在游戏开始0.0秒后再调用
 		trigger tr = CreateTrigger();
+#ifdef ICON_PRESS_ACCEPTANCE
+        UnitTestAutoTimer(1.0, 0.0, function verifyIconPress, null);
+#endif
 		TriggerRegisterTimerEventSingle(tr,0.5);
 		TriggerAddCondition(tr,Condition(function (){
 			BJDebugMsg("[Icon] 单元测试已加载");
