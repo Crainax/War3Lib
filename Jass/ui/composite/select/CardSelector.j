@@ -83,6 +83,29 @@ library CardSelector requires TooltipHub, UIImage, UIText, UIButton, Icon, UIHas
     public type cardPanelClaim extends function() -> boolean;
     private constant integer ACTION_PANEL = -5;
     private constant integer ACTION_FOLD = -4;
+    private integer panelFrameAsync = 0;
+
+    // 只在当前 Selector / CardSelector 面板回调中借用，外部不得销毁。
+    public function GetSelectPanelFrameAsync() -> integer {return panelFrameAsync;}
+
+    // 为本地显隐回调提供实际触发按钮，嵌套调用后恢复外层上下文。
+    public function NotifySelectPanel(cardPanelEvent callback, integer frame, boolean visible) {
+        integer previous = panelFrameAsync;
+        panelFrameAsync = frame;
+        callback.evaluate(visible);
+        panelFrameAsync = previous;
+    }
+
+    // 创建期间 sd.uiCards 可能尚未赋值，直接借用本轮视图的按钮。
+    public function ClaimSelectPanel(cardPanelClaim claim, integer frame) -> boolean {
+        integer previous = panelFrameAsync;
+        boolean claimed;
+        panelFrameAsync = frame;
+        claimed = claim.evaluate();
+        panelFrameAsync = previous;
+        return claimed;
+    }
+
     // 三段共用一个父框的透明度与中心；改变牌高时只伸展中段。
     private struct cardSlices {
         uiImage top;
@@ -360,8 +383,19 @@ library CardSelector requires TooltipHub, UIImage, UIText, UIButton, Icon, UIHas
         string panelText;
         string closeText;
 
+        // 返回面板按钮的固定命中帧，仅供本地定位。
+        method getPanelButtonFrame() -> integer {
+            cardSelectorAction action = actions;
+            if (!this.isExist()) {return 0;}
+            while (action != 0) {
+                if (action.pos == ACTION_PANEL) {return action.button.ui;}
+                action = action.next;
+            }
+            return 0;
+        }
+
         private method dismissPanel() {
-            if (panelOpen && !folded && onPanel != 0) {onPanel.evaluate(false);}
+            if (panelOpen && !folded && onPanel != 0) {NotifySelectPanel(onPanel, getPanelButtonFrame(), false);}
             panelOpen = false;
         }
 
@@ -432,14 +466,14 @@ library CardSelector requires TooltipHub, UIImage, UIText, UIButton, Icon, UIHas
                 enableButtons(true);
                 action = actions;
                 while (action != 0) {updateAction(action); action = action.next;}
-                if (panelOpen && onPanel != 0) {onPanel.evaluate(expanded);}
+                if (panelOpen && onPanel != 0) {NotifySelectPanel(onPanel, getPanelButtonFrame(), expanded);}
                 return;
             }
             if (folded) {return;}
             if (pos == ACTION_PANEL && onPanel != 0) {
                 music[MUSIC_INDEX_BTN_CLICK].play();
                 panelOpen = !panelOpen;
-                onPanel.evaluate(panelOpen);
+                NotifySelectPanel(onPanel, getPanelButtonFrame(), panelOpen);
                 return;
             }
             if (pos < -3) {return;}
@@ -595,6 +629,7 @@ library CardSelector requires TooltipHub, UIImage, UIText, UIButton, Icon, UIHas
                         return 0;
                     }
                     sharedPanelCardLayer.setTexture(UI_STRING_PATH_BLANK).setSize(0.001, 0.001).setAbsPoint(ANCHOR_CENTER, 0.4, 0.3);
+                    DzFrameSetPriority(sharedPanelCardLayer.ui, 0);
                 }
                 parent = sharedPanelCardLayer.ui;
             }
@@ -698,7 +733,7 @@ library CardSelector requires TooltipHub, UIImage, UIText, UIButton, Icon, UIHas
             }
 
             ticker.reg();
-            if (claim != 0) {panelOpen = claim.evaluate();}
+            if (claim != 0) {panelOpen = ClaimSelectPanel(claim, getPanelButtonFrame());}
             return this;
         }
         static method create(integer data, integer token, integer count) -> thistype {

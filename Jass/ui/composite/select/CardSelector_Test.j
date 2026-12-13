@@ -410,8 +410,16 @@ library UTCardSelector requires Selector {
     }
 // 自动验收卡牌布局、滚动与等待回包时的选中反馈。
 #ifdef SELECTOR_V2_ACCEPTANCE
+    private integer baselineFrames;
+    private integer baselinePoints;
+    private integer baselineSizes;
+
+    // 记录建牌之前的帧与自适应绑定基线。
     private function openCardFixture() {
         selectData sd;
+        baselineFrames = uiId.getActiveCount();
+        baselinePoints = rePointer.size;
+        baselineSizes = resizer.size;
         CreateCardSelectorTest(Player(0), 5, true, 3);
         sd = active[0];
         sd.reflectDescription(function() {
@@ -447,6 +455,22 @@ library UTCardSelector requires Selector {
             }
         } else if (sd.uiCards.isExist()) {Trace("FAIL: non-owner created cards");}
         else {Trace("PASS: card non-owner has no view");}
+    }
+
+    // 等待真实收包再销毁保留的牌面，随后依次跑队列和协议用例。
+    private function verifyCardReply() {
+        assert.Integer(calls[0], 1, "卡牌选择两端各回调一次");
+        assert.Boolean(active[0].isExist(), "拒绝首轮选择后保留会话");
+        if (active[0].isExist()) {active[0].destroy(); active[0] = 0;}
+        TestCardQueue(Player(0));
+        TestCardProtocol(Player(0));
+    }
+
+    // 只有最后一个延迟用例结束，才允许自动验收完成。
+    private function completeCardTests() {
+        assert.Boolean(!protocolBusy && protocolCalls == 1 && protocolBtn2Calls == 1 && protocolBtn3Calls == 1, "D/G/H/Z 延迟用例全部结束");
+        assert.Boolean(!failedHead.isExist() && !followingHead.isExist(), "卡牌队列会话回收");
+        assert.Boolean(uiId.getActiveCount() == baselineFrames && rePointer.size == baselinePoints && resizer.size == baselineSizes, "卡牌帧和自适应绑定恢复基线");
         Trace("[UT_DONE] card_selector_v2");
     }
 #endif
@@ -455,6 +479,12 @@ library UTCardSelector requires Selector {
 // 进入游戏后启动本组断言。
 #ifdef SELECTOR_V2_ACCEPTANCE
         UnitTestAutoTimer(2.0,0.7,function openCardFixture,function verifyCardSelector);
+        UnitTestAutoTimer(4.0,2.5,function verifyCardReply,function() {
+            TestCardButtonProtocol(Player(0));
+        });
+        UnitTestAutoTimer(9.0,2.5,function() {
+            TestCardQueueFailure(Player(0));
+        },function completeCardTests);
 #endif
         UnitTestRegisterChatEvent(function() {
             string command = GetEventPlayerChatString();

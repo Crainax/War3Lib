@@ -15,6 +15,8 @@
 #define SIZE_ICON_SELECT    0.035 //图标大小
 #define SIZE_ICON_GAP_X     0.01  //图标间隔(横)
 #define SIZE_ICON_GAP_Y     0.015  //图标间隔(纵)
+#define SELECT_ACTION_GAP   0.008
+#define SELECT_ACTION_WIDTH 0.304  // 预留面板两侧边框
 #define SELECTDATA_FORCE_MAX    100  // 强制处理的 selectData 最大遍历上限
 #define SELECTOR_FORCE_CLEAN_MAX 10  // 本地清理的 selector 最大遍历上限
 
@@ -110,7 +112,14 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
         private uiImage    uiMain;                        //UI整体框架（背景）
         private uiBtn      uiMainButton;                  //UI整体框架按钮
         private uiText     uiTitle;                       //标题
-        private uiSliceButton uiBtn1;                    // 底部功能按钮
+        private static uiImage sharedPanelLayer = 0;
+        private static thistype sharedPanelOwner[]; // 本地按接管回调区分独立面板，不占用实例内数组。
+        private uiSliceButton uiBtnPanel;
+        private uiSliceButton uiBtn1;
+        private uiSliceButton uiBtn2;
+        private uiSliceButton uiBtn3;
+        private real actionWidth;
+        private boolean panelOpen;
         private uiImage    uiCloseImage;                  //关闭图标
         private uiBtn      uiCloseButton;                 //关闭图标按钮
         private uiImage    uiPageUpImage;                 //上一页图标
@@ -139,6 +148,110 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
 
         private method pageItemCount() -> integer {
             return IMinBJ(SELECT_UI_MAX_COUNT, sd.count - (currentPage - 1) * SELECT_UI_MAX_COUNT);
+        }
+
+        // 外部面板只借用固定命中帧，不跟随按压缩放。
+        method getPanelButtonFrame() -> integer {
+            if (!this.isExist() || !uiBtnPanel.isExist()) {return 0;}
+            return uiBtnPanel.hit.ui;
+        }
+
+        // 面板开关完全本地，箭头始终反映本轮已经接管的状态。
+        private method refreshPanelText() {
+            if (uiBtnPanel != 0) {
+                if (panelOpen) {uiBtnPanel.setText(sd.cardPanelText + ">>");}
+                else {uiBtnPanel.setText(sd.cardPanelText + "<<");}
+            }
+        }
+
+        // 同一面板在两个普通窗口之间转移时，只复位旧开关，不发关闭通知。
+        private method setPanelOpen(boolean visible) {
+            integer key = sd.claimCardPanel;
+            thistype previous;
+            if (key != 0) {
+                previous = sharedPanelOwner[key];
+                if (visible) {
+                    if (previous != this && previous.isExist()) {
+                        previous.panelOpen = false;
+                        previous.refreshPanelText();
+                    }
+                    sharedPanelOwner[key] = this;
+                } else if (previous == this) {sharedPanelOwner[key] = 0;}
+            }
+            panelOpen = visible;
+            refreshPanelText();
+        }
+
+        // 0 是本地面板，1～3 只发送带创建期 token 的原有同步包。
+        private method createAction(integer index, string label) -> uiSliceButton {
+            uiSliceButton action = uiSliceButton.create(uiMain.ui, actionWidth, 52.0/1800.0, label);
+            uiHashTable(action.hit.ui).eventdata.bind(this);
+            uiHashTable(action.hit.ui).eventdata.bind2(index);
+            action.hit.spClick(function(integer frame) {
+                thistype this = uiHashTable(frame).eventdata.get();
+                integer index = uiHashTable(frame).eventdata.get2();
+                string opcode;
+                if (!this.isExist() || !this.sd.isExist() || sessionToken != this.sd.getSessionToken()) {return;}
+                if (index == 0 && this.sd.cardPanel != 0) {
+                    setPanelOpen(!panelOpen);
+                    music[MUSIC_INDEX_BTN_CLICK].play();
+                    NotifySelectPanel(this.sd.cardPanel, frame, panelOpen);
+                    return;
+                }
+                if (index == 1 && this.sd.trBtn1 != null) {opcode = "F";}
+                else if (index == 2 && this.sd.trBtn2 != null) {opcode = "G";}
+                else if (index == 3 && this.sd.trBtn3 != null) {opcode = "H";}
+                else {return;}
+                syncBus.DzSyncDataEx("Select", opcode + "," + I2S(this.sd) + "," + I2S(sessionToken));
+                music[MUSIC_INDEX_BTN_CLICK].play();
+            });
+            return action;
+        }
+
+        // 按最长文案估算等宽按钮，单按钮沿用原宽度，整行不越过边框。
+        private method createActions() {
+            integer count = 0;
+            integer length = 0;
+            if (sd.cardPanel != 0) {count += 1; length = StringLength(sd.cardPanelText) + 2;}
+            if (sd.trBtn1 != null) {count += 1; length = IMaxBJ(length, StringLength(sd.btn1Text));}
+            if (sd.trBtn2 != null) {count += 1; length = IMaxBJ(length, StringLength(sd.btn2Text));}
+            if (sd.trBtn3 != null) {count += 1; length = IMaxBJ(length, StringLength(sd.btn3Text));}
+            if (count == 0) {return;}
+            actionWidth = RMaxBJ(130.0/1800.0, RMinBJ(0.28, 0.026 + length * 0.004));
+            actionWidth = RMinBJ(actionWidth, (SELECT_ACTION_WIDTH - (count - 1) * SELECT_ACTION_GAP) / count);
+            if (sd.cardPanel != 0) {uiBtnPanel = createAction(0, sd.cardPanelText);}
+            if (sd.trBtn1 != null) {uiBtn1 = createAction(1, sd.btn1Text);}
+            if (sd.trBtn2 != null) {uiBtn2 = createAction(2, sd.btn2Text);}
+            if (sd.trBtn3 != null) {uiBtn3 = createAction(3, sd.btn3Text);}
+        }
+
+        // 隐藏失效按钮，仅可见项推进下一项的横坐标。
+        private method placeAction(uiSliceButton action, boolean visible, string label, real x) -> real {
+            if (action == 0) {return x;}
+            action.show(visible);
+            if (!visible) {return x;}
+            action.setText(label).hit.exRePoint(ANCHOR_BOTTOM, uiMain.ui, ANCHOR_BOTTOM, x, 12.0/1800.0);
+            return x + actionWidth + SELECT_ACTION_GAP;
+        }
+
+        // 仅移动命中帧，三切片和外部面板保留原锚点。
+        private method layoutActions() {
+            integer count = 0;
+            real step = actionWidth + SELECT_ACTION_GAP;
+            real x;
+            if (uiBtnPanel != 0) {count += 1;}
+            if (uiBtn1 != 0 && sd.trBtn1 != null) {count += 1;}
+            if (uiBtn2 != 0 && sd.trBtn2 != null) {count += 1;}
+            if (uiBtn3 != 0 && sd.trBtn3 != null) {count += 1;}
+            x = (1 - count) * step * 0.5;
+            if (uiBtnPanel != 0) {
+                refreshPanelText();
+                uiBtnPanel.hit.exRePoint(ANCHOR_BOTTOM, uiMain.ui, ANCHOR_BOTTOM, x, 12.0/1800.0);
+                x += step;
+            }
+            x = placeAction(uiBtn1, sd.trBtn1 != null, sd.btn1Text, x);
+            x = placeAction(uiBtn2, sd.trBtn2 != null, sd.btn2Text, x);
+            placeAction(uiBtn3, sd.trBtn3 != null, sd.btn3Text, x);
         }
 
         //刷新UI内容（用于初始化和翻页）
@@ -247,7 +360,7 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
                 }
             }
 
-            if (sd.trBtn1 == null && uiBtn1 != 0) {uiBtn1.show(false);}
+            layoutActions();
 
         }
 
@@ -280,7 +393,14 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
             if (index == -2 && uiPageDownButton != 0) { return uiPageDownButton.ui; }
             if (index == -3 && uiBtn1 != 0) { return uiBtn1.hit.ui; }
             if (index == -4) {return uiMainButton.ui;}
+            if (index == -5 && uiBtn2 != 0) {return uiBtn2.hit.ui;}
+            if (index == -6 && uiBtn3 != 0) {return uiBtn3.hit.ui;}
             return 0;
+        }
+        // 验收直接读取三切按钮的真实文字帧。
+        method testPanelText() -> string {
+            if (uiBtnPanel == 0) {return "";}
+            return uiBtnPanel.getText();
         }
         #endif
 
@@ -309,7 +429,7 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
         //创建选择支持异步调用
         static method create (player p,selectData sd) -> thistype {
             integer i;
-            real actionWidth;
+            integer parent = DzGetGameUI();
             thistype this = 0;
             if (!sd.isExist()) {
                 DisplayImportantTimedTextToPlayer(GetLocalPlayer(), 0, 0, 60, "selector.create: selectData not exist");
@@ -322,6 +442,21 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
                 DisplayImportantTimedTextToPlayer(GetLocalPlayer(), 0, 0, 60, "selector.create: selector already exist");
                 return 0;
             }
+            if (sd.claimCardPanel != 0) {
+                // 共享底层先于独立面板创建，换轮时只重建其子树。
+                if (sharedPanelLayer == 0) {
+                    sharedPanelLayer = uiImage.create(parent);
+                    if (sharedPanelLayer.ui == 0) {
+                        if (sharedPanelLayer.isExist()) {sharedPanelLayer.destroy();}
+                        sharedPanelLayer = 0;
+                        syncBus.DzSyncDataEx("Select","Z,"+I2S(sd)+","+I2S(sd.getSessionToken()));
+                        return 0;
+                    }
+                    sharedPanelLayer.setTexture(UI_STRING_PATH_BLANK).setSize(0.001, 0.001).setAbsPoint(ANCHOR_CENTER, 0.4, 0.3);
+                    DzFrameSetPriority(sharedPanelLayer.ui, 0);
+                }
+                parent = sharedPanelLayer.ui;
+            }
             this = allocate();
             if (!this.isExist()) {
                 //创建失败的回调处理，通过异步触发
@@ -332,13 +467,14 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
 
             sd.uiSelector = this;
             this.enteredPos = 0;
+            panelOpen = false;
 
             totalPage = IMaxBJ(1, (sd.count + SELECT_UI_MAX_COUNT - 1) / SELECT_UI_MAX_COUNT);
             currentPage = 1;
             this.sd = sd; //绑定数据
             this.sessionToken = sd.getSessionToken();
 
-            uiMain = uiImage.create(DzGetGameUI())
+            uiMain = uiImage.create(parent)
                 .setTexture("ui\\xlimon_selector\\panel.blp")
                 .exReSize(0.3196,0.19);
             uiMainButton = uiBtn.createBlank(uiMain.ui)
@@ -494,20 +630,13 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
                 fxNext = uiButtonPressFx.bind(uiPageDownButton.ui, uiPageDownImage.ui, 1.0, "ui\\xlimon_selector\\next", true);
             }
 
-            if (sd.trBtn1 != null) { // 创建功能按钮
-                // 按 UTF-8 字节估算中文宽度，短标题保留原宽，长标题不越过面板。
-                actionWidth = RMaxBJ(130.0/1800.0, RMinBJ(0.28, 0.026 + StringLength(sd.btn1Text) * 0.004));
-                uiBtn1 = uiSliceButton.create(uiMain.ui, actionWidth, 52.0/1800.0, sd.btn1Text);
-                uiHashTable(uiBtn1.hit.ui).eventdata.bind(this);
-                uiBtn1.hit.exRePoint(ANCHOR_BOTTOM, uiMain.ui, ANCHOR_BOTTOM, 0, 12.0/1800.0)
-                    .spClick(function(integer frame) {
-                        thistype this = uiHashTable(frame).eventdata.get();
-                        syncBus.DzSyncDataEx("Select","F,"+I2S(this.sd)+","+I2S(this.sessionToken)); //触发数据传送
-                        music[MUSIC_INDEX_BTN_CLICK].play();
-                    });
-            }
-
+            createActions();
             refreshContent();
+            if (sd.claimCardPanel != 0) {
+                // 仅共享面板的窗口为左侧附属面板留出拖动空间，兼容 4:3 和宽屏。
+                uiMainButton.setDragBounds(0.35, 0.65, 0.25, 0.45);
+                setPanelOpen(ClaimSelectPanel(sd.claimCardPanel, getPanelButtonFrame()));
+            }
             return this;
         }
         method onDestroy () { //析构()
@@ -523,6 +652,10 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
                 currentIconFrameAsync = 0;
             }
             enteredPos = 0;
+            if (panelOpen && sd != 0 && sd.cardPanel != 0) {
+                NotifySelectPanel(sd.cardPanel, getPanelButtonFrame(), false);
+            }
+            if (panelOpen && sd != 0) {setPanelOpen(false);}
             sessionToken = 0;
             if (fxClose != 0) {fxClose.destroy(); fxClose = 0;}
             if (fxPrev != 0) {fxPrev.destroy(); fxPrev = 0;}
@@ -545,8 +678,11 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
             if (uiPageDownButton != 0) { uiPageDownButton.destroy(); uiPageDownButton = 0; }
             if (uiPageUpImage != 0) { uiPageUpImage.destroy(); uiPageUpImage = 0; }
             if (uiPageDownImage != 0) { uiPageDownImage.destroy(); uiPageDownImage = 0; }
-            if (uiBtn1.isExist()) {uiBtn1.destroy();}
-            uiBtn1 = 0;
+            if (uiBtnPanel != 0) {uiBtnPanel.destroy(); uiBtnPanel = 0;}
+            if (uiBtn1 != 0) {uiBtn1.destroy(); uiBtn1 = 0;}
+            if (uiBtn2 != 0) {uiBtn2.destroy(); uiBtn2 = 0;}
+            if (uiBtn3 != 0) {uiBtn3.destroy(); uiBtn3 = 0;}
+            actionWidth = 0;
             if (uiCloseButton != 0) { uiCloseButton.destroy(); uiCloseButton = 0; }
             if (uiCloseImage != 0) { uiCloseImage.destroy(); uiCloseImage = 0; }
             if (uiMainButton != 0) { uiMainButton.destroy(); uiMainButton = 0; }
@@ -560,13 +696,13 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
         integer count;      //一共多少个选择
         string  title;      //标题
         string  btn1Text;   //按钮1文字
-        string  btn2Text;   //仅卡牌选择器显示
-        string  btn3Text;   //仅卡牌选择器显示
+        string  btn2Text;   //按钮2文字
+        string  btn3Text;   //按钮3文字
         boolean cardCanFold;
         string cardCloseText;
-        string cardPanelText;
-        cardPanelEvent cardPanel; // 同步配置；回调仅控制本地面板显隐。
-        cardPanelClaim claimCardPanel; // 可选，仅在 owner 的新卡面创建成功时调用一次。
+        string cardPanelText; // Selector / CardSelector 的面板按钮标题。
+        cardPanelEvent cardPanel; // Selector / CardSelector 同步配置，仅在本地回调中控制显隐。
+        cardPanelClaim claimCardPanel; // Selector / CardSelector 创建成功后在 owner 本地接管一次。
         private static thistype firstCard = 0;
         private static thistype lastCard = 0;
         private thistype prevCard;
@@ -585,8 +721,8 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
         trigger trClick;    //按钮点击事件触发器
         trigger trClose;    //右上角的关闭事件触发回调
         trigger trBtn1;     //按钮事件1(下方的)
-        trigger trBtn2;     //卡牌按钮2，同步注册/回调
-        trigger trBtn3;     //卡牌按钮3，同步注册/回调
+        trigger trBtn2;     //按钮2，同步注册/回调
+        trigger trBtn3;     //按钮3，同步注册/回调
         trigger trFail;     //UI创建失败的回调触发器
         player  owner;      //拥有者
         selector uiSelector;  //绑定的选择UI
@@ -860,30 +996,32 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
             refreshCards();
         }
 
-        // 卡牌按钮2：必须全端同步注册；回调经 Select 延迟收包执行。
+        // 按钮2必须全端同步注册，回调经 Select 延迟收包执行。
         method registerBtn2(code callback) {
             if (!this.isExist()) {return;}
             if (trBtn2 != null) {DestroyTrigger(trBtn2);}
             trBtn2 = CreateTrigger();
             TriggerAddCondition(trBtn2, Condition(callback));
         }
-        // 卡牌按钮3：必须全端同步注册；不改变旧 Selector 的按钮布局。
+        // 按钮3同样由两种选择器共用。
         method registerBtn3(code callback) {
             if (!this.isExist()) {return;}
             if (trBtn3 != null) {DestroyTrigger(trBtn3);}
             trBtn3 = CreateTrigger();
             TriggerAddCondition(trBtn3, Condition(callback));
         }
-        // 全端删除按钮回调，本地刷新卡牌布局。
+        // 全端删除按钮回调，在 owner 本地重排。
         method destroyBtn2() {
             if (!this.isExist()) {return;}
             if (trBtn2 != null) {DestroyTrigger(trBtn2); trBtn2 = null;}
+            if (uiSelector != 0 && GetLocalPlayer() == this.owner) {uiSelector.refreshContent();}
             refreshCards();
         }
-        // 全端删除按钮3回调，本地刷新卡牌布局。
+        // 全端删除按钮3回调，在 owner 本地重排。
         method destroyBtn3() {
             if (!this.isExist()) {return;}
             if (trBtn3 != null) {DestroyTrigger(trBtn3); trBtn3 = null;}
+            if (uiSelector != 0 && GetLocalPlayer() == this.owner) {uiSelector.refreshContent();}
             refreshCards();
         }
 
@@ -1043,6 +1181,8 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
 #undef SIZE_ICON_SELECT
 #undef SIZE_ICON_GAP_X
 #undef SIZE_ICON_GAP_Y
+#undef SELECT_ACTION_GAP
+#undef SELECT_ACTION_WIDTH
 #undef SELECTDATA_FORCE_MAX
 #undef SELECTOR_FORCE_CLEAN_MAX
 

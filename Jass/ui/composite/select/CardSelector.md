@@ -38,7 +38,7 @@
 - 标题数据仍保留，但卡牌选择器的标题控件始终隐藏。
 - 底部按注册情况显示 `btn1Text/btn2Text/btn3Text` 与“取消选择”，从左到右顺序为btn1、btn2、btn3、取消；缺失项不占位置。`registerClose`决定取消按钮，`registerBtn1/2/3`决定相应功能按钮。文字绘制在共用的无字按钮贴图内。
 - `registerClose/registerBtn1/registerFail` 保持原有 `C/F/Z` 收包协议；新增btn2/btn3分别使用 `G/H,id,token`，沿用Select延迟派发、owner、生命周期token和规范编码校验，并要求对应回调已注册。回调内用 `GetSelectData()` 读取数据；保留数据则刷新并解锁，销毁数据则结束会话。
-- 所有注册及 `destroyBtn1/2/3` 必须全端同步调用。`destroyBtn2/3`移除后会刷新卡牌布局。旧Selector仍只展示原有关闭和btn1，不新增按钮或改变其标题、hover行为。
+- 所有注册及 `destroyBtn1/2/3` 必须全端同步调用。移除按钮后，两种选择器都会在本地重新居中。普通 Selector 底栏按面板、btn1、btn2、btn3 排列，右上角保留关闭按钮。
 - 超过 5 项或未注册点击回调会发送原有 `Z` 创建失败消息；调用方应注册 `registerFail` 清理数据。
 
 不要把 `uiCards` 当成 `uiSelector` 使用。旧代码直接访问 `sd.uiSelector` 的显示操作需要改用 `sd.refreshCards()` 等卡牌接口。数据、`HASH_SELECT` 和业务回调不需要更换。展示期间不应改变 `count`；更换数量请销毁旧数据后新建。
@@ -46,7 +46,8 @@
 ## 本地面板、折叠与轮候
 
 - `sd.cardPanelText` 设置面板按钮文字，`sd.cardPanel` 接受一个 `cardPanelEvent(boolean visible)`。显隐回调仅在 owner 客户端执行。面板内部的玩法操作由业务原有同步事件处理。
-- 需要跨轮保留面板时，可设置 `sd.claimCardPanel`。它仅在新卡面首次实际展示时在 owner 本地调用；返回 true 表示该视图已接管展开的面板，折叠和面板按钮会沿用此状态。
+- 需要跨轮保留面板时，可设置 `sd.claimCardPanel`。它仅在新 Selector 或 CardSelector 创建成功时在 owner 本地调用。返回 true 表示该视图已接管展开的面板，折叠和面板按钮会沿用此状态。
+- 普通 Selector 的面板按钮自动追加 `<<` 或 `>>`。显隐和接管回调中可通过 `GetSelectPanelFrameAsync()` 借用触发按钮，回调外通过两种视图的 `getPanelButtonFrame()` 查询。跨轮保留的面板必须在旧按钮销毁前解绑。
 - `sd.cardCanFold` 启用“收起／显示”。收起时保留本按钮原位，隐藏卡面、点击区域、其他按钮和已打开的附属面板。恢复时继续原选择。`sd.cardCloseText` 指定关闭文字，按钮依然要求注册 `registerClose`。完整顺序为面板、折叠、btn1～3、关闭。
 - `sd.queueCards()` 在本地按请求先后展示。等待期间可销毁数据。分配卡牌失败时使用同一数据打开普通 Selector。`sd.hasLocalView()` 包含已排队的会话，只能用于本地显示判断。
 - 两种窗口均创建失败时，收到有效的 `Z` 消息后，owner 先移出无窗口的队首并展示下一项，各端再执行已注册的失败回调。保留的会话可以用原候选重新排队。

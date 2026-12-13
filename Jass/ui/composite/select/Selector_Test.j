@@ -270,12 +270,61 @@ library UTSelector requires Selector {
 // 自动验收分页、边界与提示归属。
 #ifdef SELECTOR_V2_ACCEPTANCE
     private selector verifiedView = 0;
+    private selectData fixture = 0;
+    private integer calls1 = 0;
+    private integer calls2 = 0;
+    private integer calls3 = 0;
+    private integer closeCalls = 0;
+    private boolean opened = false;
+
+    // 检查面板开关只在本地回调，并且销毁通知仍能借用原按钮。
+    private function onPanel(boolean visible) {
+        if (GetLocalPlayer() != Player(0) || GetSelectPanelFrameAsync() == 0 ||
+            GetSelectPanelFrameAsync() != verifiedView.getPanelButtonFrame()) {Trace("FAIL: panel callback anchor");}
+        opened = visible;
+    }
+
+    // 依据实际命中框宽度、缩放和拖动中心检查从左到右的每个槽位。
+    private function checkRow(integer count) {
+        selector v = verifiedView;
+        integer i;
+        integer hit;
+        integer visibleIndex = 0;
+        real width;
+        real expected;
+        real center;
+        if (GetLocalPlayer() != Player(0) || !v.isExist()) {return;}
+        center = DzFrameGetPointX(v.getMainFrame(), ANCHOR_CENTER);
+        for (0 <= i <= 3) {
+            if (i == 0) {hit = v.getPanelButtonFrame();}
+            else if (i == 1) {hit = v.testHoverFrame(-3);}
+            else if (i == 2) {hit = v.testHoverFrame(-5);}
+            else {hit = v.testHoverFrame(-6);}
+            if (hit == 0 || DzFrameGetParent(hit) != v.getMainFrame()) {Trace("FAIL: action parent"); return;}
+            if (i == 0 || (i == 1 && count >= 2) || (i == 2 && count == 4) || (i == 3 && count >= 3)) {
+                width = DzFrameGetRealWidth(hit);
+                expected = (visibleIndex - (count - 1) * 0.5) * (width + 0.008 * GetResizeRate());
+                visibleIndex += 1;
+                if (!DzFrameIsVisible(hit) || width <= 0 || RAbsBJ(expected) + width * 0.5 > DzFrameGetRealWidth(v.getMainFrame()) * 0.5 ||
+                    RAbsBJ(DzFrameGetPointX(hit, ANCHOR_BOTTOM) - expected) > 0.001 ||
+                    RAbsBJ(DzFrameGetPointY(hit, ANCHOR_BOTTOM) - 12.0/1800.0) > 0.001 ||
+                    RAbsBJ(frameCoordinates.centerRealCoordinate(hit, true) - center - expected) > 0.001) {
+                    Trace("FAIL: action layout count=" + I2S(count) + " index=" + I2S(i));
+                    return;
+                }
+            } else if (DzFrameIsVisible(hit)) {Trace("FAIL: removed action visible"); return;}
+        }
+        Trace("PASS: centered action row count=" + I2S(count) + " center=" + R2S(center));
+    }
+
     // 只调用游戏内原生点击；拖动使用与硬件事件相同的面板坐标入口。
     private function dragAndAdvance() {
         selector v = verifiedView;
         integer drag;
         real x; real y;
         if (GetLocalPlayer() != Player(0) || !v.isExist()) {return;}
+        if (DzFrameGetParent(v.getMainFrame()) != DzGetGameUI()) {Trace("FAIL: ordinary selector parent");}
+        checkRow(4);
         drag = v.testHoverFrame(-4);
         x = hardware.getMouseX();
         y = hardware.getMouseY();
@@ -285,6 +334,7 @@ library UTSelector requires Selector {
         if (RAbsBJ(DzFrameGetPointX(v.getMainFrame(), ANCHOR_CENTER) - 0.43) > 0.001) {
             Trace("FAIL: drag position " + R2S(DzFrameGetPointX(v.getMainFrame(), ANCHOR_CENTER)));
         }
+        checkRow(4);
         DzClickFrame(v.testHoverFrame(-2));
         // 若实际指针处于拖拽可达区域，将左箭头移到它下方，下一帧记录原生焦点。
         if (x >= 0.15 && x <= 0.49 && y >= 0.25 && y <= 0.50) {
@@ -311,12 +361,20 @@ library UTSelector requires Selector {
         first.destroy(); second.destroy();
         Trace("PASS: repeated feedback destruction preserves independent allocations");
     }
+    // 四按钮覆盖面板、三种同步包和超宽时的等比收窄。
     private function openSelectorFixture() {
         selectData sd = selectData.create(Player(0), 13);
         sd.title = "分页选择验收";
+        fixture = sd;
+        sd.cardPanelText = "合成选项";
+        sd.cardPanel = cardPanelEvent.onPanel;
         sd.btn1Text = "查看详情";
-        sd.registerBtn1(function() {});
-        sd.registerClose(function() {});
+        sd.btn2Text = "刷新选项";
+        sd.btn3Text = "全部重选";
+        sd.registerBtn1(function() {if (GetSelectData() == fixture) {calls1 += 1;}});
+        sd.registerBtn2(function() {if (GetSelectData() == fixture) {calls2 += 1;}});
+        sd.registerBtn3(function() {if (GetSelectData() == fixture) {calls3 += 1;}});
+        sd.registerClose(function() {if (GetSelectData() == fixture) {closeCalls += 1;}});
         sd.reflectIcon(function() {CallbackSelectContent("ReplaceableTextures\\CommandButtons\\BTNSelectHeroOn.blp");});
         sd.reflectName(function() {CallbackSelectContent("远征的月泉护符");});
         verifiedView = selector.create(Player(0), sd);
@@ -368,12 +426,53 @@ library UTSelector requires Selector {
         else {Trace("PASS: native next and prev after drag");}
         DzClickFrame(v.testHoverFrame(-1));
     }
+    // 第一页不向前回绕，展开面板后等待原生点击回调。
     private function checkFirst() {
         selector v = verifiedView;
         if (GetLocalPlayer() == Player(0) && v.isExist()) {
             if (uiHashTable(v.testHoverFrame(1)).eventdata.get2() != 1) {Trace("FAIL: first page wrapped");}
             else {Trace("PASS: selector owner frame, refresh, panel height and page boundaries");}
         }
+        if (GetLocalPlayer() == Player(0) && v.isExist()) {DzClickFrame(v.getPanelButtonFrame());}
+    }
+
+    // 逐帧点击，各端在 SyncBus 延迟派发之后核对执行次数。
+    private function clickFirstAction() {
+        if (GetLocalPlayer() != Player(0)) {return;}
+        if (!opened || verifiedView.testPanelText() != "合成选项>>" || GetSelectPanelFrameAsync() != 0) {Trace("FAIL: panel local state");}
+        ClearTextMessages();
+        Trace("[SELECTOR_READY] four");
+        DzClickFrame(verifiedView.testHoverFrame(-3));
+    }
+
+    // 全端移除回调，确认剩余项逐次居中且空缺项不能点击。
+    private function checkActions() {
+        if (calls1 != 1 || calls2 != 1 || calls3 != 1 || closeCalls != 1) {
+            Trace("FAIL: selector F/G/H/C " + I2S(calls1) + "/" + I2S(calls2) + "/" + I2S(calls3) + "/" + I2S(closeCalls));
+        } else {Trace("PASS: selector F/G/H/C once on each client");}
+        fixture.destroyBtn2(); // 先移除中间按钮，按钮3必须向左补位。
+        checkRow(3);
+        fixture.destroyBtn3();
+        checkRow(2);
+        fixture.destroyBtn1();
+        checkRow(1);
+        fixture.destroy();
+        if (opened || verifiedView.isExist()) {Trace("FAIL: selector panel not released");}
+    }
+
+    // 在提示框等共享资源预热后，完整创建和销毁一次检查净增量。
+    private function checkRelease() {
+        integer frames = uiId.getActiveCount();
+        integer drags = uiDragger.size;
+        integer sizes = resizer.size;
+        integer points = rePointer.size;
+        openSelectorFixture();
+        fixture.destroy();
+        if (uiId.getActiveCount() != frames || uiDragger.size != drags || resizer.size != sizes || rePointer.size != points ||
+            fixture.isExist() || verifiedView.isExist()) {Trace("FAIL: selector frame or binding leak");}
+        else {Trace("PASS: selector released frames, drag, size and point bindings");}
+        verifiedView = 0;
+        fixture = 0;
         Trace("[UT_DONE] selector_v2");
     }
 #endif
@@ -392,6 +491,15 @@ library UTSelector requires Selector {
         UnitTestAutoTimer(2.0,0.5,function openSelectorFixture,function dragAndAdvance);
         UnitTestAutoTimer(2.9,0.4,function verifySelector,function goBack);
         UnitTestAutoTimer(3.7,0.4,function checkBack,function checkFirst);
+        UnitTestAutoTimer(4.6,0.4,function clickFirstAction,function() {
+            if (GetLocalPlayer() == Player(0)) {DzClickFrame(verifiedView.testHoverFrame(-5));}
+        });
+        UnitTestAutoTimer(5.4,0.4,function() {
+            if (GetLocalPlayer() == Player(0)) {DzClickFrame(verifiedView.testHoverFrame(-6));}
+        },function() {
+            if (GetLocalPlayer() == Player(0)) {DzClickFrame(verifiedView.testHoverFrame(0));}
+        });
+        UnitTestAutoTimer(7.0,0.4,function checkActions,function checkRelease);
 #endif
 
 		UnitTestRegisterChatEvent(function () {
