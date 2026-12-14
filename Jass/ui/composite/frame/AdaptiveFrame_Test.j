@@ -200,6 +200,7 @@ library UTAdaptiveFrame requires AdaptiveFrame, FrameInset, FrameButton, FramePr
     private function finishPreview() {
         edit.setFocus(false);
         tabs[1].baseButton.testPointerEvent(FRAME_MOUSE_LEAVE);
+        Trace("[UT_DONE] AdaptiveFrame");
     }
     private function focusPreview() {
         edit.setFocus(true);
@@ -255,11 +256,14 @@ library UTAdaptiveFrame requires AdaptiveFrame, FrameInset, FrameButton, FramePr
     }
     private function buildDemo() {
         integer parent;
+        integer beforeInset;
         panel = adaptiveFrame.create(DzGetGameUI(),"每日任务",0.40,0.22);
         parent = panel.getRoot().ui;
         panel.getRoot().setAbsPoint(ANCHOR_CENTER,0.4,0.34);
         panel.setDraggable(true);
+        beforeInset = uiId.getActiveCount();
         taskRow = frameInset.create(parent,0.36,0.08);
+        assert.Integer(uiId.getActiveCount()-beforeInset,11,"[inset] root, content and nine tiles");
         taskRow.getRoot().setPoint(ANCHOR_TOP,parent,ANCHOR_TOP,0,-0.048);
         rewardIcon = uiImage.create(taskRow.getRoot().ui).setTexture("ReplaceableTextures\\CommandButtons\\BTNHealthStone.blp")
             .exReSize(0.036,0.036).exRePoint(ANCHOR_LEFT,taskRow.getRoot().ui,ANCHOR_LEFT,0.009,0);
@@ -360,6 +364,9 @@ library UTAdaptiveFrame requires AdaptiveFrame, FrameInset, FrameButton, FramePr
     private integer baselineDrags;
     private function checkDrag() {
         integer hit = panel.testDragHit();
+        integer caption = longTitle.testLabel();
+        rePointer captionPoint = LoadInteger(HASH_UI,caption,HASH_KEY_UI_EXTEND_REPOINTER);
+        real captionHeight = DzFrameGetRealHeight(caption);
         uiEvent down = LoadInteger(HASH_UI,hit,HASH_KEY_UI_EXTEND_EVENT_LEFT_DOWN);
         real limit = 0.04 - panel.getWidth()*GetResizeRate()*0.5;
         real changed;
@@ -367,8 +374,35 @@ library UTAdaptiveFrame requires AdaptiveFrame, FrameInset, FrameButton, FramePr
         dragger.leftLimit = -5;
         adaptiveFrame.testWindowResize();
         assert.Real(dragger.leftLimit,limit,"[drag] window resize refreshes auto bounds");
-        longTitle.testClick();
-        assert.Boolean(longTitle.checked,"[drag] checkbox click handler toggles state");
+        longTitle.testPointerEvent(FRAME_MOUSE_ENTER);
+        assert.Boolean(longTitle.testGlow(),"[checkbox] hover glow");
+        longTitle.testPointerEvent(FRAME_MOUSE_DOWN);
+        assert.Real(longTitle.testScale(4),0.92,"[checkbox] pressed scale");
+        assert.Integer(captionPoint.relative,longTitle.root.ui,"[checkbox] caption anchored to fixed root");
+        assert.Real(DzFrameGetRealHeight(caption),captionHeight,"[checkbox] press keeps caption height");
+        assert.Boolean(!longTitle.checked,"[checkbox] down does not toggle");
+        longTitle.testPointerEvent(FRAME_MOUSE_LEAVE);
+        assert.Boolean(!longTitle.testGlow(),"[checkbox] leave hides glow");
+        assert.Real(longTitle.testScale(8),1.0,"[checkbox] release scale");
+        longTitle.testPointerEvent(FRAME_MOUSE_ENTER);
+        longTitle.testPointerEvent(FRAME_MOUSE_UP);
+        assert.Boolean(!longTitle.checked,"[checkbox] leave cancels press");
+        longTitle.testPointerEvent(FRAME_MOUSE_DOWN);
+        longTitle.testScale(4);
+        longTitle.show(false).show(true);
+        assert.Real(longTitle.testScale(0),1.0,"[checkbox] hide resets scale");
+        longTitle.testPointerEvent(FRAME_MOUSE_ENTER);
+        longTitle.testPointerEvent(FRAME_MOUSE_DOWN);
+        longTitle.setEnabled(false).setEnabled(true);
+        longTitle.testPointerEvent(FRAME_MOUSE_UP);
+        assert.Boolean(!longTitle.checked && !longTitle.testGlow(),"[checkbox] disable cancels");
+        // 新显示或刚启用的控件可能直接收到按下，没有先收到进入。
+        longTitle.testPointerEvent(FRAME_MOUSE_DOWN);
+        assert.Boolean(longTitle.testGlow() && !longTitle.checked,"[checkbox] down without enter highlights only");
+        longTitle.testPointerEvent(FRAME_MOUSE_UP);
+        assert.Boolean(longTitle.checked,"[checkbox] up without prior enter toggles");
+        longTitle.testPointerEvent(FRAME_MOUSE_UP);
+        assert.Boolean(longTitle.checked,"[checkbox] duplicate up ignored");
         longTitle.testClick();
         panel.testCloseClick();
         assert.Boolean(!DzFrameIsVisible(panel.getRoot().ui),"[drag] close handler hides panel");
@@ -458,6 +492,9 @@ library UTAdaptiveFrame requires AdaptiveFrame, FrameInset, FrameButton, FramePr
             assert.String(buttons[0].testAppearance(),"idle","[AdaptiveFrame] release after leave stays idle");
             buttons[0].testPointerEvent(FRAME_MOUSE_ENTER);
             assert.String(buttons[0].testAppearance(),"hover","[AdaptiveFrame] destroy while hovered");
+            longTitle.testPointerEvent(FRAME_MOUSE_ENTER);
+            longTitle.testPointerEvent(FRAME_MOUSE_DOWN);
+            longTitle.testScale(1);
             destroyControls();
             destroyDemo();
             assert.Integer(uiId.getActiveCount(),baselineIds,"[controls] native frame ids returned to baseline");
