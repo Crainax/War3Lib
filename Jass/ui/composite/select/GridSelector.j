@@ -47,6 +47,7 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
             live += 1;
             #endif
             next = 0; index = 0;
+            art = 0; label = 0;
             art = icon.create(parent);
             if (art == 0) {this.destroy(); return 0;}
             art.enableResize().setSize(GRID_ICON, GRID_ICON).enablePressFx().show(false);
@@ -64,7 +65,7 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
         method hide() {
             if (index == 0) {return;}
             index = 0;
-            tipUI.hideByOwner(art.mainImage.ui);
+            tipUI.hideByOwner(art.clickBtn.ui);
             art.unGrow().show(false);
             label.show(false);
         }
@@ -75,7 +76,7 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
             live -= 1;
             #endif
             index = 0; next = 0;
-            if (art != 0 && art.mainImage != 0 && art.mainImage.ui != 0) {tipUI.hideByOwner(art.mainImage.ui);}
+            if (art != 0 && art.clickBtn != 0 && art.clickBtn.ui != 0) {tipUI.hideByOwner(art.clickBtn.ui);}
             if (label != 0) {label.destroy(); label = 0;}
             if (art != 0) {art.destroy(); art = 0;}
         }
@@ -162,8 +163,8 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
             gridSlot old = entered;
             if (old == 0) {return;}
             entered = 0;
-            tipUI.hideByOwner(old.art.mainImage.ui);
-            sd.notifyHoverAsync(old.index, old.art.mainImage.ui, false);
+            tipUI.hideByOwner(old.art.clickBtn.ui);
+            sd.notifyHoverAsync(old.index, old.art.clickBtn.ui, false);
         }
 
         // 原生进入与停稳补发共用一次悬停切换，离开回调可能重建视图。
@@ -174,7 +175,8 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
             if (revision != before || entered != 0) {return;}
             entered = slot;
             music[MUSIC_INDEX_BTN_OVER_1].play();
-            sd.notifyHoverAsync(slot.index, slot.art.mainImage.ui, true);
+            // 固定按钮持有网格锚点，主图只跟随按钮缩放。
+            sd.notifyHoverAsync(slot.index, slot.art.clickBtn.ui, true);
         }
 
         // 回调只操作本地展示或发送带会话号的 Select 消息。
@@ -299,6 +301,7 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
             dy = ry - (row * GRID_PITCH - offset);
             if (dy < 0 || dy > GRID_ICON) {return;}
             n = IMinBJ(GRID_ITEMS_PER_ROW, sd.count - row * GRID_ITEMS_PER_ROW);
+            if (n <= 0) {return;}
             rx = (x - vx) / scale + n * GRID_CELL * 0.5;
             if (rx < 0) {return;}
             col = R2I(rx / GRID_CELL);

@@ -211,11 +211,21 @@ library UTGridSelector requires GridSelector {
         fixture.refreshLocalView();
     }
 
-    // 同步改标题，本地检查第三行提示、映射次数、滚轮和真实标题帧。
-    private function countdown(string caption) {
+    // 用固定命中帧的中心触发悬停，不依赖主图缩放。
+    private function hoverIcon(integer pos) {
+        integer hit = view.testHit(pos);
+        view.testEnter(pos, frameCoordinates.centerCoordinate(hit, true), frameCoordinates.centerCoordinate(hit, false));
+    }
+
+    // 同步改标题，pos 为第三行悬停项，0 表示正在滚动。
+    private function countdown(string caption, integer pos) {
         real speed = 0;
         integer mapped = icons;
         integer oldLeaves = titleLeaves;
+        integer hit;
+        real cx;
+        real margin;
+        real right;
         if (view.isExist()) {speed = view.testVelocity();}
         fixture.setTitle(caption);
         fixture.refreshLocalTitle();
@@ -223,11 +233,16 @@ library UTGridSelector requires GridSelector {
         if (!view.isExist()) {return;}
         check(DzFrameGetText(view.testPanel().getTitleFrame()) == caption && icons == mapped && titleLeaves == oldLeaves,
             "轻量刷新只改标题");
-        if (phase < 18) {
-            check(tipUI.owns(titleOwner) && titleTip.isShown() &&
-                DzFrameGetPointX(titleTip.getRoot(), ANCHOR_BOTTOMRIGHT) - tipUI.getWidth() >
-                frameCoordinates.centerRealCoordinate(view.getMainFrame(), true) + DzFrameGetRealWidth(view.getMainFrame()) * 0.5,
-                "第三行提示持续停靠面板右侧");
+        if (pos > 0) {
+            hit = view.testHit(pos);
+            cx = frameCoordinates.centerRealCoordinate(hit, true);
+            margin = DzFrameGetRealWidth(hit) * 0.5 + 0.012 * titleTip.getScaleX();
+            right = DzFrameGetPointX(titleTip.getRoot(), ANCHOR_BOTTOMRIGHT);
+            check(titleOwner == hit && tipUI.owns(hit) && titleTip.isShown(), "第三行提示持续归属悬停按钮");
+            if (cx < 0.4) {check(RAbsBJ(right - (cx - margin)) < 0.0001, "提示停靠按钮左侧");}
+            else {check(RAbsBJ(right - tipUI.getWidth() - (cx + margin)) < 0.0001, "提示停靠按钮右侧");}
+            check(RAbsBJ(DzFrameGetPointY(titleTip.getRoot(), ANCHOR_BOTTOMRIGHT) + tipUI.getHeight() * 0.5
+                - frameCoordinates.centerRealCoordinate(hit, false)) < 0.0001, "提示与悬停按钮垂直居中");
         } else {check(speed > 0 && speed == view.testVelocity(), "倒计时不改变滚轮速度");}
     }
 
@@ -387,16 +402,16 @@ library UTGridSelector requires GridSelector {
                 ClearTextMessages();
             }
         }
-        else if (phase == 7 && view.isExist()) {
-            view.testEnter(13, frameCoordinates.centerCoordinate(view.testHit(13), true), frameCoordinates.centerCoordinate(view.testHit(13), false));
-        }
+        else if (phase == 7 && view.isExist()) {hoverIcon(13);}
         else if (phase == 8) {
-            countdown("选择一项法术（剩余 9 秒）");
+            countdown("选择一项法术（剩余 9 秒）", 13);
             if (view.isExist()) {ClearTextMessages(); Trace("[GRID_SIDE_READY]");}
         }
-        else if (phase == 12) {countdown("选择一项法术（剩余 8 秒）");}
-        else if (phase == 16) {countdown("选择一项法术（剩余 7 秒）");}
-        else if (phase == 18) {dragAndScroll(); countdown("选择一项法术（剩余 6 秒）");}
+        else if (phase == 12) {countdown("选择一项法术（剩余 8 秒）", 13);}
+        else if (phase == 14 && view.isExist()) {hoverIcon(18);}
+        else if (phase == 16) {countdown("选择一项法术（剩余 7 秒）", 18);}
+        else if (phase == 17 && view.isExist()) {hoverIcon(13);}
+        else if (phase == 18) {dragAndScroll(); countdown("选择一项法术（剩余 6 秒）", 0);}
         else if (phase == 24) {dragThumb();}
         else if (phase == 25) {selectLast();}
         else if (phase >= 26 && phase <= 28 && view.isExist()) {view.testAction(phase - 25);}

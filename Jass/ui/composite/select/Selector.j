@@ -72,13 +72,15 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
     // 只在本地悬停回调中借用当前视图，迟到的 leave 不能撤销新会话。
     public function SelectHideTooltipAsync() {tipUI.hideByOwner(GetSelectIconFrameAsync());}
 
-    // 在悬停回调域内定位，网格优先靠面板侧边，其他视图沿用图标上方定位。
+    // 悬停回调内，网格提示在按钮左侧或右侧垂直居中，其他视图沿用面板内定位。
     public function PlaceSelectTooltipAsync() {
         integer panel = 0;
-        if (currentSDAsync != 0) {panel = currentSDAsync.getLocalViewFrame();}
         if (currentSDAsync != 0 && currentSDAsync.localPreferSideTip) {
-            tipUI.placeNearPanelSide(currentIconFrameAsync, panel);
-        } else {tipUI.placeNearFrameInPanel(currentIconFrameAsync, panel);}
+            tipUI.placeNearFrameSide(currentIconFrameAsync);
+        } else {
+            if (currentSDAsync != 0) {panel = currentSDAsync.getLocalViewFrame();}
+            tipUI.placeNearFrameInPanel(currentIconFrameAsync, panel);
+        }
     }
 
     //当前触发的UI的对应位置
@@ -743,7 +745,7 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
         private uiEvent refreshView;    // 刷新视图内容与布局
         private uiEvent localTitleView; // 仅刷新标题栏
         integer localPanelBtnFrame;     // 附属面板按钮的固定命中帧
-        boolean localPreferSideTip;     // 提示优先停靠面板侧边
+        boolean localPreferSideTip;     // 网格提示在悬停按钮左侧或右侧垂直居中
         private integer resolvingPos; // 同步回调期间的牌位；销毁时用于离场动画
         private integer sessionToken; //当前 ID 生命周期 token，防止延迟包命中复用实例
 

@@ -30,7 +30,7 @@ library TooltipHub requires TooltipV2, Hardware, FrameCoordinates {
         private static real gap = 0.012;              // 卡片与参照物的逻辑间距
         private static real totalWidth = 0;           // 最近一次布局的卡组总宽
         private static real totalHeight = 0;          // 最近一次布局的卡组总高
-        private static integer placement = 0;         // 0 默认，1 近控件，2 面板侧边，3 固定
+        private static integer placement = 0;         // 0 默认，1 近控件，2 按钮侧边居中，3 固定
         private static integer nearFrame = 0;         // 当前参照帧
         private static integer nearPanel = 0;         // 需要避让的面板
         private static boolean above = false;         // 近控件模式优先置于上方
@@ -116,10 +116,9 @@ library TooltipHub requires TooltipV2, Hardware, FrameCoordinates {
         static method placeNearFrameInPanel(integer frame, integer panel) {
             placeNearFrame(frame,true); nearPanel = panel;
         }
-        // 网格不在单个图标上方悬浮，整组避开面板。无面板时沿用控件侧边定位。
-        static method placeNearPanelSide(integer frame, integer panel) {
-            placeNearFrame(frame,false);
-            if (panel != 0) {nearPanel = panel; placement = 2;}
+        // 按按钮所在的半屏向外停靠，整组垂直居中，允许越过屏幕边缘。
+        static method placeNearFrameSide(integer frame) {
+            placeNearFrame(frame,false); placement = 2;
         }
         // 一次提交整组；所有选中槽位测量完成后才一起切换。
         static method commit() {
@@ -198,19 +197,16 @@ library TooltipHub requires TooltipV2, Hardware, FrameCoordinates {
             right = x; bottom = y;
             if (topAligned) { bottom = y-h; }
             if (placement == 2) {
-                cx = frameCoordinates.centerRealCoordinate(nearPanel,true);
-                cy = frameCoordinates.centerRealCoordinate(nearPanel,false);
-                fw = DzFrameGetRealWidth(nearPanel); fh = DzFrameGetRealHeight(nearPanel);
-                right = cx+fw*0.5+gx+w; bottom = cy-fh*0.5;
-                // 全组夹紧会先收窄间距，只有卡片本身放不下才换边。
-                if (cx+fw*0.5+w > 0.79) {
-                    right = cx-fw*0.5-gx;
-                    if (cx-fw*0.5-w < 0.01) {
-                        right = cx+w*0.5; bottom = cy+fh*0.5+gap;
-                        // 面板靠近上沿时，若下方完整放得下则避让到下方。
-                        if (cy+fh*0.5+h > 0.59 && cy-fh*0.5-h >= 0.01) {bottom = cy-fh*0.5-gap-h;}
-                    }
+                if (nearFrame != 0) {
+                    cx = frameCoordinates.centerRealCoordinate(nearFrame,true);
+                    cy = frameCoordinates.centerRealCoordinate(nearFrame,false);
+                    fw = DzFrameGetRealWidth(nearFrame);
+                } else {
+                    cx = hardware.getMouseX(); cy = hardware.getMouseY(); fw = 0;
                 }
+                if (cx < 0.4) { right = cx-fw*0.5-gx; }
+                else { right = cx+fw*0.5+gx+w; }
+                bottom = cy-h*0.5;
             } else if (placement == 1) {
                 cx = hardware.getMouseX(); cy = hardware.getMouseY(); fw = 0; fh = 0;
                 if (nearFrame != 0) {
@@ -242,8 +238,10 @@ library TooltipHub requires TooltipV2, Hardware, FrameCoordinates {
                     }
                 }
             }
-            right = RMaxBJ(0.01+w,RMinBJ(0.79,right));
-            bottom = RMaxBJ(0.01,RMinBJ(0.59-h,bottom));
+            if (placement != 2) {
+                right = RMaxBJ(0.01+w,RMinBJ(0.79,right));
+                bottom = RMaxBJ(0.01,RMinBJ(0.59-h,bottom));
+            }
             for (0 <= i < size) { active[i].commitPrepared(); }
             if (topAligned) { point = ANCHOR_TOPRIGHT; bottom += h; }
             active[0].setAbsPoint(point,right,bottom);
