@@ -1047,7 +1047,7 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
             if (uiSelector != 0 && GetLocalPlayer() == this.owner) {
                 uiSelector.refreshContent();
             }
-            if (refreshView != 0) {refreshView.evaluate(localViewFrame);}
+            if (GetLocalPlayer() == this.owner && refreshView != 0) {refreshView.evaluate(localViewFrame);}
             refreshCards();
         }
 
@@ -1070,7 +1070,7 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
             if (!this.isExist()) {return;}
             if (trBtn2 != null) {DestroyTrigger(trBtn2); trBtn2 = null;}
             if (uiSelector != 0 && GetLocalPlayer() == this.owner) {uiSelector.refreshContent();}
-            if (refreshView != 0) {refreshView.evaluate(localViewFrame);}
+            if (GetLocalPlayer() == this.owner && refreshView != 0) {refreshView.evaluate(localViewFrame);}
             refreshCards();
         }
         // 全端删除按钮3回调，在 owner 本地重排。
@@ -1078,7 +1078,7 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
             if (!this.isExist()) {return;}
             if (trBtn3 != null) {DestroyTrigger(trBtn3); trBtn3 = null;}
             if (uiSelector != 0 && GetLocalPlayer() == this.owner) {uiSelector.refreshContent();}
-            if (refreshView != 0) {refreshView.evaluate(localViewFrame);}
+            if (GetLocalPlayer() == this.owner && refreshView != 0) {refreshView.evaluate(localViewFrame);}
             refreshCards();
         }
 

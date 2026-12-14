@@ -6,33 +6,36 @@
 //# dependency:map/fonts/YaHeiBold.ttf
 
 //! zinc
+// 纯本地视图。仅 selectData 的 owner 建帧，视图借用数据，数据销毁时一并释放视图。
+// 虚拟池按条目数和可见行数取小值，默认最多 5 行 × 6 列，共 30 槽，滚动只换映射。
+// 悬停和附属面板仅更新本地 UI。选择、关闭、三个动作和创建失败沿用 Select 的 D/C/F/G/H/Z 协议。
 // 与 LuaLib selector/grid/config.lua 同一套逻辑尺寸，横向缩放只交给 UIExtendResize。
 library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollbar, FrameCoordinates, UISliceButton, Icon, UIButtonPressFx, UISmoothAnim, UIAnimTimer, TooltipHub, SyncBus, Music, UIExtendResize, UIExtendEvent, UIHashTable, Hardware {
-    private constant integer GRID_ITEMS_PER_ROW = 6;
-    private constant real GRID_MAX_VISIBLE_ROWS = 3.5;
-    private constant integer GRID_MIN_COMPACT_COLS = 3;
-    private constant real GRID_CELL = 0.052;
-    private constant real GRID_ICON = 0.036;
-    private constant real GRID_PITCH = 0.058;
-    private constant real GRID_ROW_GAP = 0.008;
-    private constant real GRID_GUTTER = 0.016;
-    private constant real GRID_BUTTON = 0.065;
-    private constant real GRID_BUTTON_GAP = 0.008;
-    private constant real GRID_INSET_PAD = 0.011;
-    private constant real GRID_TOP = 0.044;
-    private constant real GRID_SIDE = 0.014;
-    private constant real GRID_ITEM_NAME_SIZE = 0.0062;
-    private constant real GRID_STRIP = 0.0015;
-    private constant integer GRID_STRIPS = 4;
+    private constant integer GRID_ITEMS_PER_ROW = 6;   // 每行最多显示的选项数
+    private constant real GRID_MAX_VISIBLE_ROWS = 3.5; // 视口行数上限，末行露出半个图标
+    private constant integer GRID_MIN_COMPACT_COLS = 3; // 紧凑窗口的最小列宽按此列数计算
+    private constant real GRID_CELL = 0.052;           // 相邻图标的水平中心距
+    private constant real GRID_ICON = 0.036;           // 图标边长
+    private constant real GRID_PITCH = 0.058;          // 行距及滚轮单步距离
+    private constant real GRID_ROW_GAP = 0.008;        // 完整末行扣除的行间空隙
+    private constant real GRID_GUTTER = 0.016;         // 滚动条预留宽度
+    private constant real GRID_BUTTON = 0.065;         // 底栏按钮宽度
+    private constant real GRID_BUTTON_GAP = 0.008;     // 底栏按钮间距
+    private constant real GRID_INSET_PAD = 0.011;      // 内凹框内边距
+    private constant real GRID_TOP = 0.044;            // 标题区预留高度
+    private constant real GRID_SIDE = 0.014;           // 窗口单侧边距
+    private constant real GRID_ITEM_NAME_SIZE = 0.0062; // 选项名称字号
+    private constant real GRID_STRIP = 0.0015;         // 单条渐变遮罩高度
+    private constant integer GRID_STRIPS = 4;          // 视口底部遮罩条数
 
     // 每个节点持有一套固定命中帧和视觉帧，index 为 0 时不占用流光动画。
     private struct gridSlot {
-        icon art;
-        uiText label;
-        integer index;
-        thistype next;
+        icon art;           // 带固定命中区的图标
+        uiText label;       // 图标下方的名称
+        integer index;      // 当前数据序号，0 表示闲置
+        thistype next;      // 池中下一槽
         #if CURRENT_BUILD_VERSION == VERSION_UNITTEST
-        static integer live = 0;
+        static integer live = 0; // 单测统计本地存活槽数
         #endif
 
         // 绑定的是槽本身，事件发生时再读取当前序号。
@@ -46,7 +49,6 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
             next = 0; index = 0;
             art = icon.create(parent).enableResize().setSize(GRID_ICON, GRID_ICON).enablePressFx().show(false);
             hit = art.getClickBtn();
-            art.mainImage.exRePoint(ANCHOR_CENTER, hit.ui, ANCHOR_CENTER, 0, 0);
             uiHashTable(hit.ui).eventdata.bind(view);
             uiHashTable(hit.ui).eventdata.bind2(this);
             hit.spEnter(uiEvent.GridItemEnter).spLeave(uiEvent.GridItemLeave).spClick(uiEvent.GridItemClick);
@@ -65,21 +67,24 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
             label.show(false);
         }
 
+        // 创建中途失败也会回滚，只清理已取得的帧和本槽持有的提示。
         method onDestroy() {
             #if CURRENT_BUILD_VERSION == VERSION_UNITTEST
             live -= 1;
             #endif
             index = 0; next = 0;
-            tipUI.hideByOwner(art.mainImage.ui);
-            label.destroy(); label = 0;
-            art.destroy(); art = 0;
+            if (art != 0 && art.mainImage != 0 && art.mainImage.ui != 0) {tipUI.hideByOwner(art.mainImage.ui);}
+            if (label != 0) {label.destroy(); label = 0;}
+            if (art != 0) {art.destroy(); art = 0;}
         }
     }
 
     // 仅在出现滚动条时创建遮罩，禁用鼠标跟踪，避免遮住末行命中区。
     private struct gridStrip {
-        uiImage band;
-        thistype next;
+        uiImage band;  // 单条半透明底图
+        thistype next; // 下一条遮罩
+
+        // 从视口底边向上逐条降低不透明度，新条插入链首。
         static method create(integer parent, integer i, thistype after) -> thistype {
             thistype this = allocate();
             next = after;
@@ -89,37 +94,40 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
             DzFrameSetIgnoreTrackEvents(band.ui, true);
             return this;
         }
+
+        // 只释放本条底图，整条链由视图遍历回收。
         method onDestroy() {band.destroy(); band = 0; next = 0;}
     }
 
     public struct gridSelector {
-        private static thistype first = 0;
-        private static uianim ticker;
-        private thistype prev;
-        private thistype next;
-        private selectData sd;
-        private integer token;
-        private adaptiveFrame panel;
-        private frameInset inset;
-        private frameScrollbar bar;
-        private gridStrip strips;
-        private gridSlot slots;
-        private integer slotCount;
-        private gridSlot entered;
-        private integer revision;
-        private real viewWidth;
-        private real viewHeight;
-        private real maximum;
-        private real offset;
-        private real target;
-        private real velocity;
-        private uiSliceButton toggle;
-        private uiSliceButton action1;
-        private uiSliceButton action2;
-        private uiSliceButton action3;
-        private cardPanelEvent openPanel;
-        private integer actionCount;
-        private integer placed;
+        private static thistype first = 0;           // 本地活动视图链首
+        private static uianim ticker;                // 所有网格共用的滚动时钟
+        private static uiImage sharedPanelLayer = 0; // 跨轮保留的网格底层，先于独立面板创建
+        private thistype prev;            // 上一个活动视图
+        private thistype next;            // 下一个活动视图
+        private selectData sd;            // 借用的选择数据
+        private integer token;            // Select 会话号，0 表示视图已失效
+        private adaptiveFrame panel;      // 可拖动的主窗口
+        private frameInset inset;         // 内凹框及裁剪视口
+        private frameScrollbar bar;       // 垂直滚动条
+        private gridStrip strips;         // 底部渐变遮罩链首
+        private gridSlot slots;           // 虚拟槽位链首
+        private integer slotCount;        // 已分配的槽位数
+        private gridSlot entered;         // 待补发离开事件的悬停槽
+        private integer revision;         // 刷新或销毁时递增，拦截重入后的旧回调
+        private real viewWidth;           // 不含滑轨的视口逻辑宽度
+        private real viewHeight;          // 视口裁剪高度
+        private real maximum;             // 可滚动距离上限
+        private real offset;              // 当前滚动偏移
+        private real target;              // 滚轮目标偏移
+        private real velocity;            // 弹簧当前速度
+        private uiSliceButton toggle;     // 附属面板开关及锚点
+        private uiSliceButton action1;    // 底栏动作 F
+        private uiSliceButton action2;    // 底栏动作 G
+        private uiSliceButton action3;    // 底栏动作 H
+        private cardPanelEvent openPanel; // 已打开面板的原回调，供替换前关闭
+        private integer actionCount;       // 含面板开关的可见按钮数
+        private integer placed;            // 本轮已布局的按钮数
 
         // 在析构回调中即视为失效，避免销毁帧补发的 spLeave 二次通知。
         method isExist() -> boolean {return this != 0 && token != 0;}
@@ -203,14 +211,16 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
             integer n;
             integer pos;
             real y;
+            boolean rowVisible;
             gridSlot node = slots;
             if (row < firstRow) {row += poolRows;}
             while (node != 0) {
                 if (col == 0) {
                     n = IMinBJ(GRID_ITEMS_PER_ROW, sd.count - row * GRID_ITEMS_PER_ROW);
                     y = row * GRID_PITCH - offset;
+                    rowVisible = y < viewHeight && y + GRID_PITCH - GRID_ROW_GAP > 0;
                 }
-                if (col < n && y < viewHeight && y + GRID_PITCH - GRID_ROW_GAP > 0) {
+                if (rowVisible && col < n) {
                     pos = row * GRID_ITEMS_PER_ROW + col + 1;
                     node.art.exRePoint(ANCHOR_TOP, viewport, ANCHOR_TOP,
                         (col + 0.5 - n * 0.5) * GRID_CELL, -y);
@@ -415,8 +425,24 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
         static method create(player p, selectData sd) -> thistype {
             thistype this;
             integer root;
+            integer parent;
             boolean claimed;
             if (GetLocalPlayer() != p || !sd.isExist() || sd.owner != p || sd.hasLocalView()) {return 0;}
+            parent = DzGetGameUI();
+            if (sd.claimCardPanel != 0) {
+                // 换轮只重建底层子树，避免新网格盖住仍在显示的独立面板。
+                if (sharedPanelLayer == 0) {
+                    sharedPanelLayer = uiImage.create(parent);
+                    if (sharedPanelLayer == 0 || sharedPanelLayer.ui == 0) {
+                        if (sharedPanelLayer != 0) {sharedPanelLayer.destroy(); sharedPanelLayer = 0;}
+                        syncBus.DzSyncDataEx("Select", "Z," + I2S(sd) + "," + I2S(sd.getSessionToken()));
+                        return 0;
+                    }
+                    sharedPanelLayer.setTexture(UI_STRING_PATH_BLANK).setSize(0.001, 0.001).setAbsPoint(ANCHOR_CENTER, 0.4, 0.3);
+                    DzFrameSetPriority(sharedPanelLayer.ui, 0);
+                }
+                parent = sharedPanelLayer.ui;
+            }
             this = allocate();
             if (this == 0) {
                 syncBus.DzSyncDataEx("Select", "Z," + I2S(sd) + "," + I2S(sd.getSessionToken()));
@@ -426,7 +452,7 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
             revision += 1;
             offset = 0; velocity = 0; target = 0; maximum = 0;
             openPanel = 0; entered = 0;
-            panel = adaptiveFrame.create(DzGetGameUI(), sd.title, 0.2, 0.12)
+            panel = adaptiveFrame.create(parent, sd.title, 0.2, 0.12)
                 .setPoint(ANCHOR_CENTER, DzGetGameUI(), ANCHOR_CENTER, 0, 0.045).setDraggable(true);
             root = getMainFrame();
             uiHashTable(root).eventdata.bind(this);
@@ -466,7 +492,7 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
             if (first == 0) {ticker.unreg();}
             leave();
             dismissPanel();
-            if (sd.localViewFrame == panel.getRoot().ui) {sd.bindLocalView(0, 0, 0);}
+            if (panel != 0 && sd.localViewFrame == panel.getRoot().ui) {sd.bindLocalView(0, 0, 0);}
             sd = 0;
             resizePool(0);
             while (strips != 0) {strip = strips; strips = strip.next; strip.destroy();}
@@ -474,9 +500,9 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
             if (action1 != 0) {tipUI.hideByOwner(action1.hit.ui); action1.destroy(); action1 = 0;}
             if (action2 != 0) {tipUI.hideByOwner(action2.hit.ui); action2.destroy(); action2 = 0;}
             if (action3 != 0) {tipUI.hideByOwner(action3.hit.ui); action3.destroy(); action3 = 0;}
-            bar.destroy(); bar = 0;
-            inset.destroy(); inset = 0;
-            panel.destroy(); panel = 0;
+            if (bar != 0) {bar.destroy(); bar = 0;}
+            if (inset != 0) {inset.destroy(); inset = 0;}
+            if (panel != 0) {panel.destroy(); panel = 0;}
         }
 
         // 同步预建唯一时钟和硬件监听，只有滚轮动画期间需要步进。
