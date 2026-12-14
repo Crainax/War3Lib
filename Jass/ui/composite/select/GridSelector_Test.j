@@ -25,6 +25,7 @@ library UTGridSelector requires GridSelector {
     private integer hoverFrame = 0;
     private integer leaves = 0;
     private integer restEnters = 0;
+    private integer gapEnters = 0;
     private integer titleLeaves = 0;
     private integer titleOwner = 0;
     private tooltipV2 titleTip;
@@ -105,6 +106,7 @@ library UTGridSelector requires GridSelector {
             if (GetSelectPosAsync() == 1) {CallbackSelectContent(I2S(growdata[GIF_ICON_FLASH]));}
         });
         fixture.registerEnter(function() {
+            if (phase >= 38 && phase < 44) {gapEnters += 1;}
             if (phase >= 7 && phase < 24 && GetSelectDataAsync() == fixture) {
                 if (GetSelectPosAsync() == 19 && phase >= 18) {restEnters += 1;}
                 titleOwner = GetSelectIconFrameAsync();
@@ -269,7 +271,7 @@ library UTGridSelector requires GridSelector {
         view.testStep();
         view.testStep();
         check(restEnters == 1 && view.testVelocity() == 0 && view.testOffset() == view.testTarget() && tipUI.owns(titleOwner),
-            "停稳仅补发一次第 19 项悬停，静止步进不重复");
+            "图标中心停稳仅补发一次第 19 项悬停，静止步进不重复");
         bar = view.testBar();
         Trace("[GRID_SCROLL] offset=" + R2SW(view.testOffset(), 0, 7) + " velocity=" + R2SW(view.testVelocity(), 0, 7)
             + " target=" + R2SW(view.testTarget(), 0, 7) + " bar=" + R2SW(bar.value, 0, 7));
@@ -348,7 +350,10 @@ library UTGridSelector requires GridSelector {
         sample.title = "自动选择";
         ShowSelectAuto(Player(0), sample, 12);
         root = sample.getLocalViewFrame();
-        ShowGridSelector(Player(0), sample);
+        if (GetLocalPlayer() != sample.owner) {
+            ShowSelectAuto(GetLocalPlayer(), sample, 12);
+            check(!sample.hasLocalView(), "自动路由拒绝冒充 owner " + I2S(count));
+        }
         ShowSelectAuto(Player(0), sample, 0);
         if (GetLocalPlayer() == Player(0)) {
             check(root != 0 && sample.getLocalViewFrame() == root && sample.uiSelector.isExist() == (count <= 12)
@@ -421,12 +426,16 @@ library UTGridSelector requires GridSelector {
         else if (phase == 38 && view.isExist()) {
             check(highest == 5000 && icons <= 54 && view.testSlotCount() == 30, "直达第 5000 项仍只有 30 个槽");
             checkLastRow(4999, 2);
+            // 反向滚一行后，原第 4993 项的中心高度对应满行，中线正好落在第 3、4 列之间。
+            view.testRestPointer(frameCoordinates.centerCoordinate(view.testViewport(), true),
+                frameCoordinates.centerCoordinate(view.testHit(4993), false));
             view.testWheel(120, frameCoordinates.centerCoordinate(view.testViewport(), true), frameCoordinates.centerCoordinate(view.testViewport(), false));
         }
         else if (phase == 44) {
             if (view.isExist()) {
                 check(view.testOffset() == view.testTarget() && view.testVelocity() == 0 && view.testBar().ratio < 1,
                     "大偏移反向滚轮精确归位并停止动画");
+                check(gapEnters == 0, "图标水平间隙停稳不补发悬停");
             }
             resizeGrid(3);
         }

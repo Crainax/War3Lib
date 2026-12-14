@@ -47,7 +47,9 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
             live += 1;
             #endif
             next = 0; index = 0;
-            art = icon.create(parent).enableResize().setSize(GRID_ICON, GRID_ICON).enablePressFx().show(false);
+            art = icon.create(parent);
+            if (art == 0) {this.destroy(); return 0;}
+            art.enableResize().setSize(GRID_ICON, GRID_ICON).enablePressFx().show(false);
             hit = art.getClickBtn();
             uiHashTable(hit.ui).eventdata.bind(view);
             uiHashTable(hit.ui).eventdata.bind2(this);
@@ -115,9 +117,9 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
         private integer slotCount;        // 已分配的槽位数
         private gridSlot entered;         // 待补发离开事件的悬停槽
         #if CURRENT_BUILD_VERSION == VERSION_UNITTEST
-        private real testMouseX;
-        private real testMouseY;
-        private boolean useTestMouse;
+        private real testMouseX;          // 单测指定的停稳鼠标横坐标
+        private real testMouseY;          // 单测指定的停稳鼠标纵坐标
+        private boolean useTestMouse;     // 仅下一次停稳时使用指定坐标
         #endif
         private integer revision;         // 刷新或销毁时递增，拦截重入后的旧回调
         private real viewWidth;           // 不含滑轨的视口逻辑宽度
@@ -131,8 +133,6 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
         private uiSliceButton action2;    // 底栏动作 G
         private uiSliceButton action3;    // 底栏动作 H
         private cardPanelEvent openPanel; // 已打开面板的原回调，供替换前关闭
-        private integer actionCount;       // 含面板开关的可见按钮数
-        private integer placed;            // 本轮已布局的按钮数
 
         // 在析构回调中即视为失效，避免销毁帧补发的 spLeave 二次通知。
         method isExist() -> boolean {return this != 0 && token != 0;}
@@ -166,9 +166,19 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
             sd.notifyHoverAsync(old.index, old.art.mainImage.ui, false);
         }
 
+        // 原生进入与停稳补发共用一次悬停切换，离开回调可能重建视图。
+        private method enterSlot(gridSlot slot) {
+            integer before = revision;
+            if (entered == slot) {return;}
+            leave();
+            if (revision != before || entered != 0) {return;}
+            entered = slot;
+            music[MUSIC_INDEX_BTN_OVER_1].play();
+            sd.notifyHoverAsync(slot.index, slot.art.mainImage.ui, true);
+        }
+
         // 回调只操作本地展示或发送带会话号的 Select 消息。
         method itemEvent(gridSlot slot, integer eventId, real x, real y) {
-            integer before = revision;
             if (!this.isExist() || slot == 0 || token != sd.getSessionToken()) {return;}
             if (eventId == FRAME_MOUSE_LEAVE) {
                 if (entered == slot) {leave();}
@@ -176,12 +186,7 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
             }
             if (slot.index <= 0 || slot.index > sd.count || !inside(x, y)) {return;}
             if (eventId == FRAME_MOUSE_ENTER) {
-                if (entered == slot || offset != target || velocity != 0) {return;}
-                leave();
-                if (revision != before || entered != 0) {return;}
-                entered = slot;
-                music[MUSIC_INDEX_BTN_OVER_1].play();
-                sd.notifyHoverAsync(slot.index, slot.art.mainImage.ui, true);
+                if (offset == target && velocity == 0) {enterSlot(slot);}
             } else if (sd.trClick != null) {
                 syncBus.DzSyncDataEx("Select", "D," + I2S(sd) + "," + I2S(token) + "," + I2S(slot.index));
                 music[MUSIC_INDEX_BTN_CLICK].play();
@@ -268,25 +273,39 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
             return true;
         }
 
-        // 仅在最后一次重映射后命中固定按钮。图标间隙、遮罩外和空槽均不补发。
+        // 反推 draw 的行顶与居中列，只读视口几何，槽池只按当前序号匹配。
         private method resumeHover() {
+            integer viewport = inset.getContentRoot().ui;
+            real vx = frameCoordinates.centerCoordinate(viewport, true);
+            real vy = frameCoordinates.centerCoordinate(viewport, false);
+            real scale = GetResizeRate();
             real x = hardware.getMouseX();
             real y = hardware.getMouseY();
-            integer hit;
+            real ry;
+            real rx;
+            real dy;
+            integer row;
+            integer n;
+            integer col;
+            integer pos;
             gridSlot node = slots;
             #if CURRENT_BUILD_VERSION == VERSION_UNITTEST
             if (useTestMouse) {x = testMouseX; y = testMouseY; useTestMouse = false;}
             #endif
-            if (!inside(x, y)) {return;}
+            if (token != sd.getSessionToken() || !DzFrameIsVisible(viewport) || scale <= 0 ||
+                RAbsBJ(x - vx) > viewWidth * scale * 0.5 || RAbsBJ(y - vy) > viewHeight * 0.5) {return;}
+            ry = vy + viewHeight * 0.5 - y;
+            row = R2I((ry + offset) / GRID_PITCH);
+            dy = ry - (row * GRID_PITCH - offset);
+            if (dy < 0 || dy > GRID_ICON) {return;}
+            n = IMinBJ(GRID_ITEMS_PER_ROW, sd.count - row * GRID_ITEMS_PER_ROW);
+            rx = (x - vx) / scale + n * GRID_CELL * 0.5;
+            if (rx < 0) {return;}
+            col = R2I(rx / GRID_CELL);
+            if (col >= n || RAbsBJ(rx - (col + 0.5) * GRID_CELL) > GRID_ICON * 0.5) {return;}
+            pos = row * GRID_ITEMS_PER_ROW + col + 1;
             while (node != 0) {
-                if (node.index > 0) {
-                    hit = node.art.clickBtn.ui;
-                    if (DzFrameIsVisible(hit) && RAbsBJ(y - frameCoordinates.centerCoordinate(hit, false)) <= DzFrameGetHeight(hit) * 0.5
-                        && RAbsBJ(x - frameCoordinates.centerCoordinate(hit, true)) <= DzFrameGetWidth(hit) * 0.5) {
-                        itemEvent(node, FRAME_MOUSE_ENTER, x, y);
-                        return;
-                    }
-                }
+                if (node.index == pos) {enterSlot(node); return;}
                 node = node.next;
             }
         }
@@ -320,7 +339,7 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
         }
 
         // 按 Lua 布局保留半个图标，完整行末尾扣除行间距。
-        private method layout() {
+        private method layout(integer actions) {
             integer rows = (sd.count + GRID_ITEMS_PER_ROW - 1) / GRID_ITEMS_PER_ROW;
             real visible = RMinBJ(I2R(IMaxBJ(1, rows)), GRID_MAX_VISIBLE_ROWS);
             integer full = R2I(visible);
@@ -335,9 +354,9 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
             else {viewHeight -= GRID_ROW_GAP;}
             inner = viewWidth + 2 * GRID_INSET_PAD;
             if (rows > GRID_MAX_VISIBLE_ROWS) {inner += GRID_GUTTER;}
-            width = RMaxBJ(inner, actionCount * GRID_BUTTON + IMaxBJ(0, actionCount - 1) * GRID_BUTTON_GAP) + 2 * GRID_SIDE;
+            width = RMaxBJ(inner, actions * GRID_BUTTON + IMaxBJ(0, actions - 1) * GRID_BUTTON_GAP) + 2 * GRID_SIDE;
             height = GRID_TOP + viewHeight + 2 * GRID_INSET_PAD;
-            if (actionCount > 0) {height += 0.051;} else {height += 0.010;}
+            if (actions > 0) {height += 0.051;} else {height += 0.010;}
             panel.setSize(width, height).setTitle(sd.title, 8).setCloseVisible(sd.trClose != null);
             constrain();
             inset.setSize(inner, viewHeight + 2 * GRID_INSET_PAD);
@@ -359,7 +378,7 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
         }
 
         // 三切按钮内置 UIButtonPressFx，始终用固定 hit 帧定位。
-        private method place(uiSliceButton btn, integer index, boolean visible, string text) -> uiSliceButton {
+        private method place(uiSliceButton btn, integer index, boolean visible, string text, integer placed, integer actions) -> uiSliceButton {
             if (!visible) {
                 if (btn != 0) {tipUI.hideByOwner(btn.hit.ui); btn.show(false);}
                 return btn;
@@ -372,8 +391,7 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
             }
             btn.setText(text).show(true);
             btn.hit.exRePoint(ANCHOR_BOTTOM, getMainFrame(), ANCHOR_BOTTOM,
-                (placed + 0.5 - actionCount * 0.5) * (GRID_BUTTON + GRID_BUTTON_GAP), 0.014);
-            placed += 1;
+                (placed + 0.5 - actions * 0.5) * (GRID_BUTTON + GRID_BUTTON_GAP), 0.014);
             return btn;
         }
 
@@ -430,24 +448,27 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
         // 数据变更由调用方显式刷新，仅重新绑定视口内的数据。
         method refreshContent() {
             integer before;
+            integer actions = 0;
+            integer placed = 0;
             if (!this.isExist() || token != sd.getSessionToken()) {return;}
             revision += 1; before = revision;
             leave();
             if (revision != before) {return;}
             if (openPanel != 0 && sd.cardPanel != openPanel) {dismissPanel();}
             if (revision != before) {return;}
-            actionCount = 0; placed = 0;
-            if (sd.cardPanel != 0) {actionCount += 1;}
-            if (sd.trBtn1 != null) {actionCount += 1;}
-            if (sd.trBtn2 != null) {actionCount += 1;}
-            if (sd.trBtn3 != null) {actionCount += 1;}
-            layout();
-            toggle = place(toggle, 0, sd.cardPanel != 0, sd.cardPanelText);
+            if (sd.cardPanel != 0) {actions += 1;}
+            if (sd.trBtn1 != null) {actions += 1;}
+            if (sd.trBtn2 != null) {actions += 1;}
+            if (sd.trBtn3 != null) {actions += 1;}
+            layout(actions);
+            toggle = place(toggle, 0, sd.cardPanel != 0, sd.cardPanelText, placed, actions);
             sd.localPanelBtnFrame = getPanelButtonFrame();
-            if (sd.cardPanel != 0) {setOpen(openPanel != 0);}
-            action1 = place(action1, 1, sd.trBtn1 != null, sd.btn1Text);
-            action2 = place(action2, 2, sd.trBtn2 != null, sd.btn2Text);
-            action3 = place(action3, 3, sd.trBtn3 != null, sd.btn3Text);
+            if (sd.cardPanel != 0) {setOpen(openPanel != 0); placed += 1;}
+            action1 = place(action1, 1, sd.trBtn1 != null, sd.btn1Text, placed, actions);
+            if (sd.trBtn1 != null) {placed += 1;}
+            action2 = place(action2, 2, sd.trBtn2 != null, sd.btn2Text, placed, actions);
+            if (sd.trBtn2 != null) {placed += 1;}
+            action3 = place(action3, 3, sd.trBtn3 != null, sd.btn3Text, placed, actions);
             if (!resizePool(IMaxBJ(0, IMinBJ(sd.count, (R2I(GRID_MAX_VISIBLE_ROWS) + 2) * GRID_ITEMS_PER_ROW)))) {
                 syncBus.DzSyncDataEx("Select", "Z," + I2S(sd) + "," + I2S(token));
                 this.destroy();
@@ -508,7 +529,7 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
             #if CURRENT_BUILD_VERSION == VERSION_UNITTEST
             useTestMouse = false;
             #endif
-            sd.bindLocalViewEx(root, uiEvent.GridRelease, uiEvent.GridRefresh, uiEvent.GridTitle, true);
+            sd.bindLocalView(root, uiEvent.GridRelease, uiEvent.GridRefresh, uiEvent.GridTitle, true);
             refreshContent();
             if (!this.isExist()) {return 0;}
             if (sd.cardPanel != 0 && sd.claimCardPanel != 0) {
@@ -530,7 +551,7 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
             if (first == 0) {ticker.unreg();}
             leave();
             dismissPanel();
-            if (panel != 0 && sd.localViewFrame == panel.getRoot().ui) {sd.bindLocalView(0, 0, 0);}
+            if (panel != 0 && sd.localViewFrame == panel.getRoot().ui) {sd.clearLocalView();}
             sd = 0;
             resizePool(0);
             while (strips != 0) {strip = strips; strips = strip.next; strip.destroy();}
@@ -606,18 +627,14 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
         #endif
     }
 
-    // 直接创建沿用 create 的 owner、存活及重复视图校验。
-    public function ShowGridSelector(player p, selectData sd) {
-        gridSelector.create(p, sd);
-    }
-
+    // 超过阈值使用网格，归属和重复视图由各自的创建入口校验。
     public function ShowSelectAuto(player p, selectData sd, integer gridThreshold) {
-        if (GetLocalPlayer() != p || !sd.isExist() || sd.owner != p || sd.hasLocalView()) {return;}
+        if (GetLocalPlayer() != p || !sd.isExist()) {return;}
         if (sd.count > gridThreshold) {gridSelector.create(p, sd);}
         else {selector.create(p, sd);}
     }
 
-    // 固定命中帧只借用槽编号，不能从屏幕坐标推断数据序号。
+    // 原生事件由固定命中帧找到槽位，再读取当前映射。
     private function GridItemEnter(integer frame) {
         gridSelector view = uiHashTable(frame).eventdata.get();
         view.itemEvent(uiHashTable(frame).eventdata.get2(), FRAME_MOUSE_ENTER, hardware.getMouseX(), hardware.getMouseY());

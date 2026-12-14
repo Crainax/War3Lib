@@ -3,40 +3,40 @@
 #include "Crainax/ui/constants/UIConstants.j"
 #include "Crainax/ui/tooltip/TooltipV2Theme.h"
 //! zinc
+// 仅本地复用三个提示槽，延迟测量后用双缓冲整组切换。
+// 来源帧标识当前归属，旧来源的离开事件不会撤销新提示。
 library TooltipHub requires TooltipV2, Hardware, FrameCoordinates {
-    // 仅本地 UI：借出三个永久槽位，不转交 destroy 所有权。
     public struct tipUI [] {
-        private static tooltipV2 pool[];
-        private static tooltipV2 active[];
-        private static boolean selected[];
-        private static integer owner = 0;
-        private static integer size = 0;
-        private static integer allocated = 0;
-        private static integer seenRevision = 0;
-        private static boolean building = false;
-        private static boolean dirty = false;
-        private static boolean leaving = false;
-        private static integer shownPlacement = -1;
-        private static integer shownFrame = 0;
-        private static integer shownPanel = 0;
-        private static real shownX;
-        private static real shownY;
-        private static boolean shownTop;
-        private static boolean nativeHidden = false;
-        private static boolean topAligned = false;
-        private static real x = 0.786;
-        private static real y = 0.1675;
-        private static real gap = 0.012;
-        private static real totalWidth = 0;
-        private static real totalHeight = 0;
-        // 0 默认位置，1 控件附近，2 面板侧边优先，3 自定义固定位置。
-        private static integer placement = 0;
-        private static integer nearFrame = 0;
-        private static integer nearPanel = 0;
-        private static boolean above = false;
-        private static integer error = 0;
+        private static tooltipV2 pool[];              // 按需分配的三个复用槽
+        private static tooltipV2 active[];            // 本次提交的有序卡片
+        private static boolean selected[];            // 本轮已借出的槽位
+        private static integer owner = 0;             // 当前提示来源帧，0 表示无归属
+        private static integer size = 0;              // 已提交的卡片数
+        private static integer allocated = 0;         // 已创建的复用槽数
+        private static integer seenRevision = 0;      // 上次绘制时的测量版本
+        private static boolean building = false;      // 正在组装下一组卡片
+        private static boolean dirty = false;         // 等待测量或重新定位
+        private static boolean leaving = false;       // 来源已离开，下一帧检查是否隐藏
+        private static integer shownPlacement = -1;   // 前台定位模式，-1 表示未显示
+        private static integer shownFrame = 0;        // 前台参照帧
+        private static integer shownPanel = 0;        // 前台参照面板
+        private static real shownX;                   // 前台固定锚点横坐标
+        private static real shownY;                   // 前台固定锚点纵坐标
+        private static boolean shownTop;              // 前台是否按顶边对齐
+        private static boolean nativeHidden = false;  // 原生提示是否已移出屏幕
+        private static boolean topAligned = false;    // 固定位置是否使用右上锚点
+        private static real x = 0.786;                // 卡组右边缘横坐标
+        private static real y = 0.1675;               // 卡组对齐边纵坐标
+        private static real gap = 0.012;              // 卡片与参照物的逻辑间距
+        private static real totalWidth = 0;           // 最近一次布局的卡组总宽
+        private static real totalHeight = 0;          // 最近一次布局的卡组总高
+        private static integer placement = 0;         // 0 默认，1 近控件，2 面板侧边，3 固定
+        private static integer nearFrame = 0;         // 当前参照帧
+        private static integer nearPanel = 0;         // 需要避让的面板
+        private static boolean above = false;         // 近控件模式优先置于上方
+        private static integer error = 0;             // 本次布局错误码，0 表示正常
 #if CURRENT_BUILD_VERSION == VERSION_UNITTEST
-        private static integer activeDraws = 0;
+        private static integer activeDraws = 0;       // 单测统计实际布局次数
         static method getAllocatedCount() -> integer { return allocated; }
         // 仅读当前已提交会话，供业务集成回归检查；调用方不取得生命周期。
         static method testActiveSlot(integer index) -> tooltipV2 {
@@ -147,11 +147,13 @@ library TooltipHub requires TooltipV2, Hardware, FrameCoordinates {
             if (!begin(source)) { return 0; }
             tip = slot(0); if (tip != 0) { tip.layoutTitle(title); } commit(); return tip;
         }
+        // 提交一张无图标的文字提示。
         static method showText(integer source, string title, string subtitle, string body) -> tooltipV2 {
             tooltipV2 tip;
             if (!begin(source)) { return 0; }
             tip = slot(0); if (tip != 0) { tip.layoutText(title,subtitle,body); } commit(); return tip;
         }
+        // 提交一张带图标的卡片提示。
         static method showCard(integer source, string icon, string title, string subtitle, string body) -> tooltipV2 {
             tooltipV2 tip;
             if (!begin(source)) { return 0; }

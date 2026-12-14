@@ -72,6 +72,7 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
     // 只在本地悬停回调中借用当前视图，迟到的 leave 不能撤销新会话。
     public function SelectHideTooltipAsync() {tipUI.hideByOwner(GetSelectIconFrameAsync());}
 
+    // 在悬停回调域内定位，网格优先靠面板侧边，其他视图沿用图标上方定位。
     public function PlaceSelectTooltipAsync() {
         integer panel = 0;
         if (currentSDAsync != 0) {panel = currentSDAsync.getLocalViewFrame();}
@@ -444,7 +445,7 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
                 DisplayImportantTimedTextToPlayer(GetLocalPlayer(), 0, 0, 60, "selector.create: selectData not exist");
                 return 0;
             }
-            if (GetLocalPlayer() != p) {return 0;}
+            if (GetLocalPlayer() != p || sd.owner != p) {return 0;}
             if (sd.isWaitingInCardQueue()) {return 0;}
 
             if (sd.uiSelector.isExist() || sd.uiCards.isExist() || sd.localViewFrame != 0) {
@@ -737,12 +738,12 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
         selector uiSelector;  //绑定的选择UI
         cardSelector uiCards; // 本地卡牌展示，不能据此决定同步业务分支
         // 按需导入的视图只借用本地帧和回调，不引入具体控件依赖。
-        integer localViewFrame;
-        private uiEvent releaseView;
-        private uiEvent refreshView;
-        private uiEvent localTitleView;
-        integer localPanelBtnFrame;
-        boolean localPreferSideTip;
+        integer localViewFrame;         // 本地视图根帧，0 表示未绑定
+        private uiEvent releaseView;    // 按根帧释放视图
+        private uiEvent refreshView;    // 刷新视图内容与布局
+        private uiEvent localTitleView; // 仅刷新标题栏
+        integer localPanelBtnFrame;     // 附属面板按钮的固定命中帧
+        boolean localPreferSideTip;     // 提示优先停靠面板侧边
         private integer resolvingPos; // 同步回调期间的牌位；销毁时用于离场动画
         private integer sessionToken; //当前 ID 生命周期 token，防止延迟包命中复用实例
 
@@ -764,7 +765,7 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
             this.trBtn2 = null; this.trBtn3 = null;
             this.uiSelector = 0;
             this.uiCards = 0;
-            bindLocalView(0, 0, 0);
+            clearLocalView();
             cardCanFold = false; cardCloseText = "取消选择"; cardPanelText = ""; cardPanel = 0; claimCardPanel = 0;
             prevCard = 0; nextCard = 0; queuedCard = false;
             this.resolvingPos = 0;
@@ -882,12 +883,8 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
             return queuedCard || uiCards.isExist() || uiSelector.isExist() || localViewFrame != 0;
         }
 
-        // 仅 owner 的展示层调用。主动销毁时传三个 0 解除借用。
-        method bindLocalView(integer frame, uiEvent release, uiEvent refresh) {
-            bindLocalViewEx(frame, release, refresh, 0, false);
-        }
-
-        method bindLocalViewEx(integer frame, uiEvent release, uiEvent refresh, uiEvent titleView, boolean preferSideTip) {
+        // 视图借出根帧和回调，按钮锚点由视图布局时更新。
+        method bindLocalView(integer frame, uiEvent release, uiEvent refresh, uiEvent titleView, boolean preferSideTip) {
             localViewFrame = frame;
             releaseView = release;
             refreshView = refresh;
@@ -895,6 +892,9 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
             localPanelBtnFrame = 0;
             localPreferSideTip = preferSideTip;
         }
+
+        // 初始化或视图销毁时解除绑定，不调用释放回调。
+        method clearLocalView() {bindLocalView(0, 0, 0, 0, false);}
 
         // 全端可调用，只有 owner 重绘当前视图。
         method refreshLocalView() {
@@ -925,6 +925,7 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
             return localViewFrame;
         }
 
+        // 借用当前视图的附属面板按钮命中帧，无按钮时返回 0。
         method getLocalPanelButtonFrame() -> integer {
             if (!this.isExist() || GetLocalPlayer() != owner || cardPanel == 0) {return 0;}
             if (uiCards.isExist()) {return uiCards.getPanelButtonFrame();}
