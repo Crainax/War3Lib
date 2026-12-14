@@ -24,6 +24,10 @@ library UTGridSelector requires GridSelector {
     private real firstStep;
     private integer hoverFrame = 0;
     private integer leaves = 0;
+    private integer restEnters = 0;
+    private integer titleLeaves = 0;
+    private integer titleOwner = 0;
+    private tooltipV2 titleTip;
     private boolean watchHover = false;
     private boolean panelOpen = false;
     private integer panelAnchor = 0;
@@ -101,6 +105,15 @@ library UTGridSelector requires GridSelector {
             if (GetSelectPosAsync() == 1) {CallbackSelectContent(I2S(growdata[GIF_ICON_FLASH]));}
         });
         fixture.registerEnter(function() {
+            if (phase >= 7 && phase < 24 && GetSelectDataAsync() == fixture) {
+                if (GetSelectPosAsync() == 19 && phase >= 18) {restEnters += 1;}
+                titleOwner = GetSelectIconFrameAsync();
+                tipUI.begin(titleOwner);
+                titleTip = tipUI.slot(0).setWidth(0.16).layoutCard("ReplaceableTextures\\CommandButtons\\BTNRejuvenation.blp",
+                    "回春术", "第 " + I2S(GetSelectPosAsync()) + " 项", "倒计时期间保持当前提示。");
+                PlaceSelectTooltipAsync();
+                tipUI.commit();
+            }
             if (watchHover && GetSelectDataAsync() == fixture && GetSelectPosAsync() == 60) {
                 hoverFrame = GetSelectIconFrameAsync();
                 tipUI.showTitle(hoverFrame, "法术");
@@ -108,6 +121,7 @@ library UTGridSelector requires GridSelector {
             }
         });
         fixture.registerLeave(function() {
+            if (GetSelectIconFrameAsync() == titleOwner) {titleLeaves += 1;}
             if (watchHover && GetSelectDataAsync() == fixture && GetSelectPosAsync() == 60 && GetSelectIconFrameAsync() == hoverFrame) {
                 leaves += 1;
             }
@@ -119,7 +133,7 @@ library UTGridSelector requires GridSelector {
         fixture.registerFail(function() {check(false, "意外收到创建失败通知");});
         view = gridSelector.create(Player(0), fixture);
         if (GetLocalPlayer() == Player(0)) {
-            check(view.isExist() && fixture.hasLocalView() && view.getMainFrame() != 0 && fixture.localViewFrame == view.getMainFrame(),
+            check(view.isExist() && fixture.hasLocalView() && view.getMainFrame() != 0 && fixture.getLocalViewFrame() == view.getMainFrame() && fixture.localPreferSideTip,
                 "owner 获得唯一视图 count=" + I2S(count));
             check(gridSelector.create(Player(0), fixture) == 0 && !fixture.showCards(), "同一数据不能重复创建视图");
         } else {
@@ -133,7 +147,7 @@ library UTGridSelector requires GridSelector {
     private function resizeGrid(integer count) {
         fixture.count = count;
         resetCounters();
-        if (view.isExist()) {view.refreshContent();}
+        fixture.refreshLocalView();
     }
 
     // 同时核实逻辑尺寸、引擎帧宽高与当前视口的实际映射量。
@@ -192,7 +206,27 @@ library UTGridSelector requires GridSelector {
         fixture.registerBtn2(function() {if (GetSelectData() == fixture) {btn2 += 1;}});
         fixture.registerBtn3(function() {if (GetSelectData() == fixture) {btn3 += 1;}});
         resetCounters();
-        if (view.isExist()) {view.refreshContent();}
+        fixture.refreshLocalView();
+    }
+
+    // 同步改标题，本地检查第三行提示、映射次数、滚轮和真实标题帧。
+    private function countdown(string caption) {
+        real speed = 0;
+        integer mapped = icons;
+        integer oldLeaves = titleLeaves;
+        if (view.isExist()) {speed = view.testVelocity();}
+        fixture.setTitle(caption);
+        fixture.refreshLocalTitle();
+        check(fixture.title == caption, "各端标题一致 " + caption);
+        if (!view.isExist()) {return;}
+        check(DzFrameGetText(view.testPanel().getTitleFrame()) == caption && icons == mapped && titleLeaves == oldLeaves,
+            "轻量刷新只改标题");
+        if (phase < 18) {
+            check(tipUI.owns(titleOwner) && titleTip.isShown() &&
+                DzFrameGetPointX(titleTip.getRoot(), ANCHOR_BOTTOMRIGHT) - tipUI.getWidth() >
+                frameCoordinates.centerRealCoordinate(view.getMainFrame(), true) + DzFrameGetRealWidth(view.getMainFrame()) * 0.5,
+                "第三行提示持续停靠面板右侧");
+        } else {check(speed > 0 && speed == view.testVelocity(), "倒计时不改变滚轮速度");}
     }
 
     // 通过游戏内拖动入口更新中心点。旧区域和第 4 行被裁掉的部分都应拒绝输入。
@@ -215,6 +249,8 @@ library UTGridSelector requires GridSelector {
         view.testWheel(-120, oldX, oldY + 0.085);
         view.testClick(19, frameCoordinates.centerCoordinate(view.testHit(19), true), y - 0.100);
         check(view.testTarget() == 0, "拖动前的旧区域不能触发滚轮");
+        // 原第 13 项中心滚动一行后成为第 19 项，鼠标不移动。
+        view.testRestPointer(frameCoordinates.centerCoordinate(view.testHit(13), true), frameCoordinates.centerCoordinate(view.testHit(13), false));
         view.testWheel(-120, x, y - 0.085);
         view.testStep();
         firstStep = view.testOffset();
@@ -230,6 +266,10 @@ library UTGridSelector requires GridSelector {
         real mouse;
         real travel;
         if (!view.isExist()) {return;}
+        view.testStep();
+        view.testStep();
+        check(restEnters == 1 && view.testVelocity() == 0 && view.testOffset() == view.testTarget() && tipUI.owns(titleOwner),
+            "停稳仅补发一次第 19 项悬停，静止步进不重复");
         bar = view.testBar();
         Trace("[GRID_SCROLL] offset=" + R2SW(view.testOffset(), 0, 7) + " velocity=" + R2SW(view.testVelocity(), 0, 7)
             + " target=" + R2SW(view.testTarget(), 0, 7) + " bar=" + R2SW(bar.value, 0, 7));
@@ -259,7 +299,8 @@ library UTGridSelector requires GridSelector {
         hit = view.testHit(60);
         check(hit != 0 && view.testHit(1) == 0 && baseanim.size == anims, "尾页第 60 项可见且首项流光已回收");
         if (hit != 0) {view.testClick(60, frameCoordinates.centerCoordinate(hit, true), frameCoordinates.centerCoordinate(hit, false));}
-        panelAnchor = view.getPanelButtonFrame();
+        panelAnchor = fixture.getLocalPanelButtonFrame();
+        check(panelAnchor != 0 && panelAnchor == view.getPanelButtonFrame(), "网格附属按钮锚点");
         view.testAction(0);
         check(panelOpen && GetSelectPanelFrameAsync() == 0, "面板打开并归还锚点上下文");
     }
@@ -300,6 +341,22 @@ library UTGridSelector requires GridSelector {
         fixture = 0;
     }
 
+    // 路由边界只影响本地 UI，重复调用不接管已有视图。
+    private function checkRoute(integer count) {
+        selectData sample = selectData.create(Player(0), count);
+        integer root;
+        sample.title = "自动选择";
+        ShowSelectAuto(Player(0), sample, 12);
+        root = sample.getLocalViewFrame();
+        ShowGridSelector(Player(0), sample);
+        ShowSelectAuto(Player(0), sample, 0);
+        if (GetLocalPlayer() == Player(0)) {
+            check(root != 0 && sample.getLocalViewFrame() == root && sample.uiSelector.isExist() == (count <= 12)
+                && sample.localPreferSideTip == (count > 12), "自动路由且拒绝重复绑定 " + I2S(count));
+        } else {check(root == 0 && !sample.hasLocalView(), "路由不在其他端建帧");}
+        sample.destroy();
+    }
+
     // 单独验证原有 Z 路由。所有客户端发送同一载荷，仅 owner 的消息应进入回调。
     private function checkFailRoute() {
         fixture = selectData.create(Player(0), 1);
@@ -325,7 +382,16 @@ library UTGridSelector requires GridSelector {
                 ClearTextMessages();
             }
         }
-        else if (phase == 18) {dragAndScroll();}
+        else if (phase == 7 && view.isExist()) {
+            view.testEnter(13, frameCoordinates.centerCoordinate(view.testHit(13), true), frameCoordinates.centerCoordinate(view.testHit(13), false));
+        }
+        else if (phase == 8) {
+            countdown("选择一项法术（剩余 9 秒）");
+            if (view.isExist()) {ClearTextMessages(); Trace("[GRID_SIDE_READY]");}
+        }
+        else if (phase == 12) {countdown("选择一项法术（剩余 8 秒）");}
+        else if (phase == 16) {countdown("选择一项法术（剩余 7 秒）");}
+        else if (phase == 18) {dragAndScroll(); countdown("选择一项法术（剩余 6 秒）");}
         else if (phase == 24) {dragThumb();}
         else if (phase == 25) {selectLast();}
         else if (phase >= 26 && phase <= 28 && view.isExist()) {view.testAction(phase - 25);}
@@ -334,7 +400,7 @@ library UTGridSelector requires GridSelector {
             fixture.cardPanel = 0;
             fixture.destroyBtn3();
             if (view.isExist()) {
-                check(!panelOpen && view.getPanelButtonFrame() == 0, "删除按钮重排时关闭原面板");
+                check(!panelOpen && view.getPanelButtonFrame() == 0 && fixture.getLocalPanelButtonFrame() == 0, "删除按钮重排时关闭原面板");
             }
         }
         else if (phase == 31) {
@@ -367,10 +433,12 @@ library UTGridSelector requires GridSelector {
         else if (phase == 45) {
             checkLayout(0.206, 0.126, 3, 3);
             if (view.isExist()) {view.destroy();}
-            check(!fixture.hasLocalView(), "主动销毁解除绑定");
+            check(!fixture.hasLocalView() && !fixture.localPreferSideTip && fixture.getLocalViewFrame() == 0, "主动销毁解除绑定");
             fixture.destroy();
         }
         else if (phase == 46) {checkRelease(); checkFailRoute();}
+        else if (phase == 47) {checkRoute(12);}
+        else if (phase == 48) {checkRoute(13);}
         else if (phase == 52) {
             PauseTimer(GetExpiredTimer());
             DestroyTimer(GetExpiredTimer());

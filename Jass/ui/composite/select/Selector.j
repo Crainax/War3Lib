@@ -69,12 +69,15 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
     // 当前选项的图标帧，供本地Tooltip定位和owner校验；不得外部销毁。
     public function GetSelectIconFrameAsync() -> integer { return currentIconFrameAsync; }
 
-    // 回调域内完成图标上方/面板两侧的统一定位。
+    // 只在本地悬停回调中借用当前视图，迟到的 leave 不能撤销新会话。
+    public function SelectHideTooltipAsync() {tipUI.hideByOwner(GetSelectIconFrameAsync());}
+
     public function PlaceSelectTooltipAsync() {
         integer panel = 0;
-        if (currentSDAsync != 0 && currentSDAsync.uiSelector.isExist()) { panel = currentSDAsync.uiSelector.getMainFrame(); }
-        else if (currentSDAsync != 0) {panel = currentSDAsync.localViewFrame;}
-        tipUI.placeNearFrameInPanel(currentIconFrameAsync,panel);
+        if (currentSDAsync != 0) {panel = currentSDAsync.getLocalViewFrame();}
+        if (currentSDAsync != 0 && currentSDAsync.localPreferSideTip) {
+            tipUI.placeNearPanelSide(currentIconFrameAsync, panel);
+        } else {tipUI.placeNearFrameInPanel(currentIconFrameAsync, panel);}
     }
 
     //当前触发的UI的对应位置
@@ -255,6 +258,15 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
             placeAction(uiBtn3, sd.trBtn3 != null, sd.btn3Text, x);
         }
 
+        // 仅写标题，保留当前页码、悬停及按钮状态。
+        method refreshTitle() {
+            if (totalPage > 1) {
+                uiTitle.setText(sd.title + "(第" + I2S(currentPage) + "/" + I2S(totalPage) + "页)");
+            } else {
+                uiTitle.setText(sd.title);
+            }
+        }
+
         //刷新UI内容（用于初始化和翻页）
         method refreshContent() {
             integer i; integer createCount; integer row; integer col; integer colsInRow; integer rowCount; integer pos;integer gifIndex;
@@ -266,12 +278,7 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
             // 计算行数：每行最多6个
             rowCount = (createCount + 5) / 6;
 
-            // 更新标题显示页码
-            if (totalPage > 1) {
-                uiTitle.setText(sd.title + "(第" + I2S(currentPage) + "/" + I2S(totalPage) + "页)");
-            } else {
-                uiTitle.setText(sd.title);
-            }
+            refreshTitle();
 
             if (totalPage > 1) {
                 fxPrev.setEnabled(currentPage > 1);
@@ -399,6 +406,7 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
             return 0;
         }
         // 验收直接读取三切按钮的真实文字帧。
+        method testTitleText() -> string {return DzFrameGetText(uiTitle.ui);}
         method testPanelText() -> string {
             if (uiBtnPanel == 0) {return "";}
             return uiBtnPanel.getText();
@@ -732,6 +740,9 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
         integer localViewFrame;
         private uiEvent releaseView;
         private uiEvent refreshView;
+        private uiEvent localTitleView;
+        integer localPanelBtnFrame;
+        boolean localPreferSideTip;
         private integer resolvingPos; // 同步回调期间的牌位；销毁时用于离场动画
         private integer sessionToken; //当前 ID 生命周期 token，防止延迟包命中复用实例
 
@@ -873,9 +884,52 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
 
         // 仅 owner 的展示层调用。主动销毁时传三个 0 解除借用。
         method bindLocalView(integer frame, uiEvent release, uiEvent refresh) {
+            bindLocalViewEx(frame, release, refresh, 0, false);
+        }
+
+        method bindLocalViewEx(integer frame, uiEvent release, uiEvent refresh, uiEvent titleView, boolean preferSideTip) {
             localViewFrame = frame;
             releaseView = release;
             refreshView = refresh;
+            localTitleView = titleView;
+            localPanelBtnFrame = 0;
+            localPreferSideTip = preferSideTip;
+        }
+
+        // 全端可调用，只有 owner 重绘当前视图。
+        method refreshLocalView() {
+            if (!this.isExist() || GetLocalPlayer() != owner) {return;}
+            if (uiSelector.isExist()) {uiSelector.refreshContent();}
+            if (refreshView != 0 && localViewFrame != 0) {refreshView.evaluate(localViewFrame);}
+            if (uiCards.isExist()) {refreshCards();}
+        }
+
+        // 倒计时不能触发内容重排、补发离开或打断滚动。
+        method refreshLocalTitle() {
+            if (!this.isExist() || GetLocalPlayer() != owner) {return;}
+            if (uiSelector.isExist()) {uiSelector.refreshTitle();}
+            if (localTitleView != 0 && localViewFrame != 0) {localTitleView.evaluate(localViewFrame);}
+        }
+
+        // 数据标题在全端写入，只有展示分发是本地的。
+        method setTitle(string newTitle) {
+            if (!this.isExist()) {return;}
+            title = newTitle;
+            refreshLocalTitle();
+        }
+
+        // 只借用本地命中帧或根帧，不得作为同步分支依据。
+        method getLocalViewFrame() -> integer {
+            if (!this.isExist() || GetLocalPlayer() != owner) {return 0;}
+            if (uiSelector.isExist()) {return uiSelector.getMainFrame();}
+            return localViewFrame;
+        }
+
+        method getLocalPanelButtonFrame() -> integer {
+            if (!this.isExist() || GetLocalPlayer() != owner || cardPanel == 0) {return 0;}
+            if (uiCards.isExist()) {return uiCards.getPanelButtonFrame();}
+            if (uiSelector.isExist()) {return uiSelector.getPanelButtonFrame();}
+            return localPanelBtnFrame;
         }
 
         // 仅计算当前可见项。嵌套的展示回调结束时还原外层参数与返回槽。
@@ -1044,11 +1098,7 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
         method destroyBtn1 () {
             if (!this.isExist()) {return;}
             if (trBtn1 != null) {DestroyTrigger(trBtn1);trBtn1 = null;}
-            if (uiSelector != 0 && GetLocalPlayer() == this.owner) {
-                uiSelector.refreshContent();
-            }
-            if (GetLocalPlayer() == this.owner && refreshView != 0) {refreshView.evaluate(localViewFrame);}
-            refreshCards();
+            refreshLocalView();
         }
 
         // 按钮2必须全端同步注册，回调经 Select 延迟收包执行。
@@ -1069,17 +1119,13 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
         method destroyBtn2() {
             if (!this.isExist()) {return;}
             if (trBtn2 != null) {DestroyTrigger(trBtn2); trBtn2 = null;}
-            if (uiSelector != 0 && GetLocalPlayer() == this.owner) {uiSelector.refreshContent();}
-            if (GetLocalPlayer() == this.owner && refreshView != 0) {refreshView.evaluate(localViewFrame);}
-            refreshCards();
+            refreshLocalView();
         }
         // 全端删除按钮3回调，在 owner 本地重排。
         method destroyBtn3() {
             if (!this.isExist()) {return;}
             if (trBtn3 != null) {DestroyTrigger(trBtn3); trBtn3 = null;}
-            if (uiSelector != 0 && GetLocalPlayer() == this.owner) {uiSelector.refreshContent();}
-            if (GetLocalPlayer() == this.owner && refreshView != 0) {refreshView.evaluate(localViewFrame);}
-            refreshCards();
+            refreshLocalView();
         }
 
         //创建失败的回调触发器

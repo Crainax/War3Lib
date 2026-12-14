@@ -377,6 +377,7 @@ library UTSelector requires Selector {
         sd.registerClose(function() {if (GetSelectData() == fixture) {closeCalls += 1;}});
         sd.reflectIcon(function() {CallbackSelectContent("ReplaceableTextures\\CommandButtons\\BTNSelectHeroOn.blp");});
         sd.reflectName(function() {CallbackSelectContent("远征的月泉护符");});
+        sd.registerLeave(function SelectHideTooltipAsync);
         verifiedView = selector.create(Player(0), sd);
     }
     // 原生几何在渲染提交后读取。
@@ -384,10 +385,26 @@ library UTSelector requires Selector {
         selector v = verifiedView;
         real height;
         integer i;
+        integer hit;
+        fixture.setTitle("剩余 9 秒");
+        assert.String(fixture.title, "剩余 9 秒", "同步更新标题");
         if (GetLocalPlayer() == Player(0)) {
             if (!v.isExist() || v.getMainFrame() == 0) {Trace("FAIL: selector frame");}
             else {
-                v.refreshContent();
+                hit = v.testHoverFrame(1);
+                assert.Integer(fixture.getLocalViewFrame(), v.getMainFrame(), "分页窗口根帧");
+                assert.Integer(fixture.getLocalPanelButtonFrame(), v.getPanelButtonFrame(), "分页面板锚点");
+                tipUI.showTitle(hit, "悬停");
+                fixture.refreshLocalTitle();
+                assert.String(v.testTitleText(), "剩余 9 秒(第2/2页)", "轻量刷新保留页码");
+                assert.Boolean(tipUI.owns(hit), "标题刷新保留提示");
+                fixture.notifyHoverAsync(13, hit, false);
+                assert.Boolean(!tipUI.owns(hit), "通用回调清理当前提示");
+                tipUI.showTitle(hit, "外部提示");
+                fixture.notifyHoverAsync(13, v.getMainFrame(), false);
+                assert.Boolean(tipUI.owns(hit), "迟到的 leave 不撤销新提示");
+                tipUI.hideByOwner(hit);
+                fixture.refreshLocalView();
                 height = DzFrameGetRealHeight(v.getMainFrame());
                 if (RAbsBJ(height - 0.19) > 0.001) {Trace("FAIL: selector height " + R2S(height));}
                 else {

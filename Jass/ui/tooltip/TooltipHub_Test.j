@@ -14,6 +14,7 @@ library UTTooltipHub requires HeroSelector,UIDialog,TooltipHub,Selector,Museum,S
     private tooltipV2 tip;
     private tooltipV2 side;
     private tooltipV2 lower;
+    private uiImage sidePanel;
     private integer coreIdle;
     private integer hubIdle;
     private timer clock;
@@ -317,9 +318,52 @@ library UTTooltipHub requires HeroSelector,UIDialog,TooltipHub,Selector,Museum,S
             } else if (stage==46) {
                 check(coreIdle==tooltipV2.getActiveDraws() && hubIdle==tipUI.getActiveDraws(),"idle frames perform zero core or hub traversals");
                 tipUI.hideAll();
+                sidePanel=uiImage.create(DzGetGameUI()).setSize(0.24,0.20).setPoint(ANCHOR_CENTER,DzGetGameUI(),ANCHOR_CENTER,0,-0.05);
+            } else if (stage==47) {
+                tipUI.begin(sidePanel.ui);
+                tip=tipUI.slot(0).setWidth(0.12).layoutText("单卡","","右侧");
+                tipUI.placeNearPanelSide(sidePanel.ui,sidePanel.ui); tipUI.commit();
+            } else if (stage==48) {
+                ready("panel side single");
+                edge=frameCoordinates.centerRealCoordinate(sidePanel.ui,true)+DzFrameGetRealWidth(sidePanel.ui)*0.5;
+                check(DzFrameGetPointX(tip.getRoot(),ANCHOR_BOTTOMRIGHT)-tipUI.getWidth()>edge,"single fits right of panel");
+                edge=frameCoordinates.centerRealCoordinate(sidePanel.ui,false)-DzFrameGetRealHeight(sidePanel.ui)*0.5;
+                check(RAbsBJ(DzFrameGetPointY(tip.getRoot(),ANCHOR_BOTTOMRIGHT)-edge)<0.0001,"single aligns with panel bottom");
+                sidePanel.clearPoint().setPoint(ANCHOR_CENTER,DzGetGameUI(),ANCHOR_CENTER,0.23,-0.05);
+                tipUI.begin(sidePanel.ui);
+                tip=tipUI.slot(0).setWidth(0.08).layoutText("双卡","","主卡");
+                tipUI.slot(1).setWidth(0.08).layoutText("副卡","","左侧");
+                tipUI.placeNearPanelSide(sidePanel.ui,sidePanel.ui); tipUI.commit();
+            } else if (stage==49) {
+                ready("panel side pair");
+                edge=frameCoordinates.centerRealCoordinate(sidePanel.ui,true)-DzFrameGetRealWidth(sidePanel.ui)*0.5;
+                check(DzFrameGetPointX(tip.getRoot(),ANCHOR_BOTTOMRIGHT)<edge &&
+                    DzFrameGetPointX(tip.getRoot(),ANCHOR_BOTTOMRIGHT)-tipUI.getWidth()>=0.01,"pair flips left without overlapping panel");
+                sidePanel.clearPoint().setPoint(ANCHOR_CENTER,DzGetGameUI(),ANCHOR_CENTER,0,-0.05);
+                tipUI.begin(sidePanel.ui);
+                tip=tipUI.slot(0).layoutText("宽卡","","主卡").setScaleX(1.0);
+                tipUI.slot(1).layoutText("副卡","","顶部").setScaleX(1.0);
+                tipUI.placeNearPanelSide(sidePanel.ui,sidePanel.ui); tipUI.commit();
+            } else if (stage==50) {
+                ready("panel top fallback");
+                edge=frameCoordinates.centerRealCoordinate(sidePanel.ui,false)+DzFrameGetRealHeight(sidePanel.ui)*0.5;
+                check(DzFrameGetPointY(tip.getRoot(),ANCHOR_BOTTOMRIGHT)>edge &&
+                    DzFrameGetPointY(tip.getRoot(),ANCHOR_BOTTOMRIGHT)+tipUI.getHeight()<=0.5901,"wide pair clears full panel from above");
+                // 只给下方留下卡高加 0.004 的空间，逼迫夹紧时缩短默认间距。
+                sidePanel.setSize(0.24,0.56-tipUI.getHeight()).clearPoint();
+                sidePanel.setPoint(ANCHOR_CENTER,DzGetGameUI(),ANCHOR_CENTER,0,tipUI.getHeight()*0.5-0.006);
+            } else if (stage==51) {
+                // 原生实际宽高要等渲染提交后再用于定位。
+                tipUI.placeNearPanelSide(sidePanel.ui,sidePanel.ui);
+            } else if (stage==52) {
+                ready("tight panel bottom fallback");
+                edge=frameCoordinates.centerRealCoordinate(sidePanel.ui,false)-DzFrameGetRealHeight(sidePanel.ui)*0.5;
+                check(DzFrameGetPointY(tip.getRoot(),ANCHOR_BOTTOMRIGHT)>=0.0099 &&
+                    DzFrameGetPointY(tip.getRoot(),ANCHOR_BOTTOMRIGHT)+tipUI.getHeight()<=edge,"reduced gap avoids covering tall panel edge="+R2S(edge)+" y="+R2S(DzFrameGetPointY(tip.getRoot(),ANCHOR_BOTTOMRIGHT))+" h="+R2S(tipUI.getHeight()));
+                tipUI.hideAll(); sidePanel.destroy(); sidePanel=0;
             }
         }
-        if (stage==46) {
+        if (stage==52) {
             probe=CreateUnit(Player(PLAYER_NEUTRAL_PASSIVE),'hfoo',0,0,0);
             check(probe!=null,"synchronized unit remains available after local UI");
             Trace("[TIPCOMP_SYNC] unit="+I2S(GetHandleId(probe)));

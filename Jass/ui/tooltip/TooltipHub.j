@@ -29,7 +29,7 @@ library TooltipHub requires TooltipV2, Hardware, FrameCoordinates {
         private static real gap = 0.012;
         private static real totalWidth = 0;
         private static real totalHeight = 0;
-        // 0 默认位置，1 控件附近，3 自定义固定位置。
+        // 0 默认位置，1 控件附近，2 面板侧边优先，3 自定义固定位置。
         private static integer placement = 0;
         private static integer nearFrame = 0;
         private static integer nearPanel = 0;
@@ -116,11 +116,16 @@ library TooltipHub requires TooltipV2, Hardware, FrameCoordinates {
         static method placeNearFrameInPanel(integer frame, integer panel) {
             placeNearFrame(frame,true); nearPanel = panel;
         }
+        // 网格不在单个图标上方悬浮，整组避开面板。无面板时沿用控件侧边定位。
+        static method placeNearPanelSide(integer frame, integer panel) {
+            placeNearFrame(frame,false);
+            if (panel != 0) {nearPanel = panel; placement = 2;}
+        }
         // 一次提交整组；所有选中槽位测量完成后才一起切换。
         static method commit() {
             integer i;
             boolean sameRegion = placement == shownPlacement;
-            if (placement == 1) { sameRegion = sameRegion && ((nearPanel != 0 && nearPanel == shownPanel) || nearFrame == shownFrame); }
+            if (placement == 1 || placement == 2) { sameRegion = sameRegion && ((nearPanel != 0 && nearPanel == shownPanel) || nearFrame == shownFrame); }
             else if (placement == 3) { sameRegion = sameRegion && x == shownX && y == shownY && topAligned == shownTop; }
             if (!building) { return; }
             size = 0;
@@ -190,7 +195,21 @@ library TooltipHub requires TooltipV2, Hardware, FrameCoordinates {
             totalWidth = w; totalHeight = h;
             right = x; bottom = y;
             if (topAligned) { bottom = y-h; }
-            if (placement == 1) {
+            if (placement == 2) {
+                cx = frameCoordinates.centerRealCoordinate(nearPanel,true);
+                cy = frameCoordinates.centerRealCoordinate(nearPanel,false);
+                fw = DzFrameGetRealWidth(nearPanel); fh = DzFrameGetRealHeight(nearPanel);
+                right = cx+fw*0.5+gx+w; bottom = cy-fh*0.5;
+                // 全组夹紧会先收窄间距，只有卡片本身放不下才换边。
+                if (cx+fw*0.5+w > 0.79) {
+                    right = cx-fw*0.5-gx;
+                    if (cx-fw*0.5-w < 0.01) {
+                        right = cx+w*0.5; bottom = cy+fh*0.5+gap;
+                        // 面板靠近上沿时，若下方完整放得下则避让到下方。
+                        if (cy+fh*0.5+h > 0.59 && cy-fh*0.5-h >= 0.01) {bottom = cy-fh*0.5-gap-h;}
+                    }
+                }
+            } else if (placement == 1) {
                 cx = hardware.getMouseX(); cy = hardware.getMouseY(); fw = 0; fh = 0;
                 if (nearFrame != 0) {
                     cx = frameCoordinates.centerRealCoordinate(nearFrame,true);
