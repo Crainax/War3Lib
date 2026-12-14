@@ -25,6 +25,8 @@ library FrameScrollbar requires FrameCoordinates, FrameTheme, UIImage, UIButton,
         private static real startRatio;
         // 返回包含轨道、滑块与命中区的根帧。
         method getRoot() -> uiImage { return root; }
+        // 本地动效在按住滑块的第一帧就让出控制权，无需等到 value 变化。
+        method isDragging() -> boolean { return dragging == this && this != 0; }
         // 使用自适应坐标相对指定帧定位。
         method setPoint(integer anchor, integer relative, integer target, real x, real y) -> thistype {
             root.exRePoint(anchor,relative,target,x,y);

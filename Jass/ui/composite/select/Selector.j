@@ -73,6 +73,7 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
     public function PlaceSelectTooltipAsync() {
         integer panel = 0;
         if (currentSDAsync != 0 && currentSDAsync.uiSelector.isExist()) { panel = currentSDAsync.uiSelector.getMainFrame(); }
+        else if (currentSDAsync != 0) {panel = currentSDAsync.localViewFrame;}
         tipUI.placeNearFrameInPanel(currentIconFrameAsync,panel);
     }
 
@@ -438,7 +439,7 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
             if (GetLocalPlayer() != p) {return 0;}
             if (sd.isWaitingInCardQueue()) {return 0;}
 
-            if (sd.uiSelector.isExist() || sd.uiCards.isExist()) {
+            if (sd.uiSelector.isExist() || sd.uiCards.isExist() || sd.localViewFrame != 0) {
                 DisplayImportantTimedTextToPlayer(GetLocalPlayer(), 0, 0, 60, "selector.create: selector already exist");
                 return 0;
             }
@@ -727,6 +728,10 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
         player  owner;      //拥有者
         selector uiSelector;  //绑定的选择UI
         cardSelector uiCards; // 本地卡牌展示，不能据此决定同步业务分支
+        // 按需导入的视图只借用本地帧和回调，不引入具体控件依赖。
+        integer localViewFrame;
+        private uiEvent releaseView;
+        private uiEvent refreshView;
         private integer resolvingPos; // 同步回调期间的牌位；销毁时用于离场动画
         private integer sessionToken; //当前 ID 生命周期 token，防止延迟包命中复用实例
 
@@ -748,6 +753,7 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
             this.trBtn2 = null; this.trBtn3 = null;
             this.uiSelector = 0;
             this.uiCards = 0;
+            bindLocalView(0, 0, 0);
             cardCanFold = false; cardCloseText = "取消选择"; cardPanelText = ""; cardPanel = 0; claimCardPanel = 0;
             prevCard = 0; nextCard = 0; queuedCard = false;
             this.resolvingPos = 0;
@@ -862,7 +868,55 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
         }
 
         method hasLocalView() -> boolean {
-            return queuedCard || uiCards.isExist() || uiSelector.isExist();
+            return queuedCard || uiCards.isExist() || uiSelector.isExist() || localViewFrame != 0;
+        }
+
+        // 仅 owner 的展示层调用。主动销毁时传三个 0 解除借用。
+        method bindLocalView(integer frame, uiEvent release, uiEvent refresh) {
+            localViewFrame = frame;
+            releaseView = release;
+            refreshView = refresh;
+        }
+
+        // 仅计算当前可见项。嵌套的展示回调结束时还原外层参数与返回槽。
+        method renderItemAsync(integer pos, icon art, uiText label) {
+            selectData previous = currentSDAsync;
+            integer oldPos = currentPosAsync;
+            integer oldFrame = currentIconFrameAsync;
+            string content = currentContent;
+            boolean shadow = currentShadow;
+            integer gif;
+            currentSDAsync = this; currentPosAsync = pos; currentIconFrameAsync = 0;
+            currentContent = "";
+            if (trRefIcon != null) {TriggerEvaluate(trRefIcon);}
+            art.setTexture(currentContent);
+            currentContent = "";
+            if (trRefName != null) {TriggerEvaluate(trRefName);}
+            label.setText(currentContent);
+            currentShadow = false;
+            if (trRefShadow != null) {TriggerEvaluate(trRefShadow);}
+            art.setShadow(currentShadow);
+            art.unGrow();
+            if (trRefGrow != null) {
+                currentContent = "";
+                TriggerEvaluate(trRefGrow);
+                gif = S2I(currentContent);
+                if (gif > 0) {art.grow(growdata[gif]);}
+            }
+            currentSDAsync = previous; currentPosAsync = oldPos; currentIconFrameAsync = oldFrame;
+            currentContent = content; currentShadow = shadow;
+        }
+
+        // 图标帧只在这次本地 enter/leave 回调内有效。
+        method notifyHoverAsync(integer pos, integer frame, boolean entering) {
+            selectData previous = currentSDAsync;
+            integer oldPos = currentPosAsync;
+            integer oldFrame = currentIconFrameAsync;
+            currentSDAsync = this; currentPosAsync = pos; currentIconFrameAsync = frame;
+            if (entering) {
+                if (trEnter != null) {TriggerEvaluate(trEnter);}
+            } else if (trLeave != null) {TriggerEvaluate(trLeave);}
+            currentSDAsync = previous; currentPosAsync = oldPos; currentIconFrameAsync = oldFrame;
         }
 
         // 本地等待项不能被旧入口提前展示；队首仍可回退到普通窗口。
@@ -993,6 +1047,7 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
             if (uiSelector != 0 && GetLocalPlayer() == this.owner) {
                 uiSelector.refreshContent();
             }
+            if (refreshView != 0) {refreshView.evaluate(localViewFrame);}
             refreshCards();
         }
 
@@ -1015,6 +1070,7 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
             if (!this.isExist()) {return;}
             if (trBtn2 != null) {DestroyTrigger(trBtn2); trBtn2 = null;}
             if (uiSelector != 0 && GetLocalPlayer() == this.owner) {uiSelector.refreshContent();}
+            if (refreshView != 0) {refreshView.evaluate(localViewFrame);}
             refreshCards();
         }
         // 全端删除按钮3回调，在 owner 本地重排。
@@ -1022,6 +1078,7 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
             if (!this.isExist()) {return;}
             if (trBtn3 != null) {DestroyTrigger(trBtn3); trBtn3 = null;}
             if (uiSelector != 0 && GetLocalPlayer() == this.owner) {uiSelector.refreshContent();}
+            if (refreshView != 0) {refreshView.evaluate(localViewFrame);}
             refreshCards();
         }
 
@@ -1035,6 +1092,7 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
 
         method onDestroy () {
             if (!this.isExist()) {return;}
+            if (GetLocalPlayer() == owner && releaseView != 0) {releaseView.evaluate(localViewFrame);}
             if (GetLocalPlayer() == this.owner && uiCards.isExist()) {
                 if (resolvingPos > 0 && nextCard == 0) {uiCards.finish(resolvingPos);}
                 else {uiCards.destroy();}
@@ -1084,6 +1142,7 @@ library Selector requires TooltipHub,ToastHint,Music,Icon,ImageAnim,SyncBus,Card
                             if (sd.isExist()) {
                                 if (sd.getSessionToken() == token && GetLocalPlayer() == p) {
                                     if (sd.uiCards.isExist()) {sd.uiCards.destroy(); sd.uiCards = 0;}
+                                    if (sd.releaseView != 0) {sd.releaseView.evaluate(sd.localViewFrame);}
                                     sd.dequeueCard();
                                 }
                             }
