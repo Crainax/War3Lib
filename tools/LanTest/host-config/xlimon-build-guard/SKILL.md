@@ -5,47 +5,14 @@ description: Enforce post-edit compile discipline for Xlimon and War3Lib work. U
 
 # Xlimon / War3Lib Build Guard
 
-## Core Rule
+## 触发和完成标准
 
-Run compile after every code edit batch.
-Do not finish with uncompiled changes unless the user explicitly asks to skip compile.
+修改影响构建的 JASS、Zinc、头文件或编译配置后，验证最终改动。纯阅读、文档或提示词整理不触发编译。使用当前检出的编译入口，每个受影响的目标至少有一次对应最终版本的结果。保留用户指定的验证范围。
 
-## Scope and Mode Policy
-
-- Xlimon source scope: `D:/War3/Maps/Xlimon`.
-- War3Lib source scope: `D:/War3/Library/War3Lib`.
-- Mode routing source of truth: `config/rewave.h` in the active checkout. Main-repository paths in this skill identify the project, not a required working directory.
-- `CURRENT_BUILD_VERSION VERSION_ALPHA` routes to `edit/config/Main.h` through `edit/AllJass.h`.
-- `CURRENT_BUILD_VERSION VERSION_UNITTEST` routes to `edit/config/UnitTest.h` through `edit/AllJass.h`.
-
-Default by change scope:
-
-1. Routine Xlimon-only edits: compile `VERSION_ALPHA` only.
-2. Xlimon unit-test validation is opt-in except when changed files include `_Test.j` content.
-3. Routine War3Lib-only edits: force `VERSION_UNITTEST` for validation because War3Lib has only the unit-test validation path.
-4. Cross-repo edits (Xlimon + War3Lib): validate Xlimon in `VERSION_ALPHA`; validate War3Lib in `VERSION_UNITTEST`. Do not add an Xlimon `VERSION_UNITTEST` pass unless the user asks or changed Xlimon files include `_Test.j`.
-5. Xlimon routing-file edits: compile `VERSION_ALPHA` only by default unless the user asks for matrix validation or changed files include `_Test.j`.
-
-Run Xlimon `VERSION_UNITTEST` only when one of these is true:
-
-- The user explicitly asks to run unit tests, unit-test mode, or `VERSION_UNITTEST`.
-- The changed Xlimon file set includes one or more files whose names end with `_Test.j`.
-
-When `_Test.j` was changed, treat the touched `_Test.j` file as the intended unit-test target unless the user names a different target.
-
-## Build Mode Facts
-
-- `edit/AllJass.h` is the routing gate for mode-specific include trees.
-- War3Lib unit-test target file is `Jass/config/UnitTest.h` in its active checkout.
-- The compile task does not guarantee auto-switching the test include target in `UnitTest.h`; switch it manually before any `VERSION_UNITTEST` compile.
-- Never leave `config/rewave.h` in temporary mode after validation.
-
-## Compiler Backend Policy
-
-- Use `vjassc` for routine task validation.
-- Treat the `vjassc` result as the source of truth for pass/fail.
-- Do not use `both` or `jasshelper` as the default validation backend.
-- If backend behavior is relevant to the task, verify the live `Lua/compile/Compiler.lua` and `Lua/tasks/TaskCompile.lua` control flow before relying on memory.
+- Xlimon 默认 ALPHA。改动 `_Test.j` 时另验相关 UNITTEST 目标。用户指定模式或矩阵时按要求执行。BETA 和 RELEASE 不自动加入。
+- War3Lib 用 UNITTEST。两仓都改时分仓验证，切换单测目标后重新编译。检查测试入口是否已正确指向目标，只在需要时临时切换，结束后恢复本次临时修改。
+- 命令、锁、并行隔离、返回码及标记见下节。失败时修复任务范围内的原因并复验。仍受外部条件阻塞时报告阻塞和未验证范围，不能把失败或未运行记为通过。
+- 编译通过仅说明构建结果。实机测试按 `war3-runtime-test` 的运行与清理规则进行。
 
 ## Compile Command
 
@@ -67,57 +34,16 @@ For War3Lib validation, invoke the same Xlimon wrapper by its resolved absolute 
 
 Parallel agents use separate linked worktrees, each with its own config, Output, generated headers, and dependency mirror. They must keep shared War3Lib/tool installations read-only. Run multiple build modes sequentially per worktree. Packaging and game launch remain outside default compile-only validation. When the user requests runtime tests, use the war3-runtime-test skill for LAN execution, evidence and cleanup; do not hand off routine process termination to the user.
 
-## Standard Workflow
+## 模式与测试入口
 
-1. Read current mode from `config/rewave.h`.
-2. Implement code changes.
-3. Select validation mode using the scope policy above.
-4. For Xlimon, run the current checkout wrapper with its default ALPHA mode.
-5. For War3Lib, select the intended active-checkout test include and invoke the wrapper with `-Mode UNITTEST` and the explicit project path.
-6. If Xlimon unit-test validation is triggered, select the intended `_Test.j` in `edit/config/UnitTest.h` and invoke the wrapper with `-Mode UNITTEST`.
-7. If compile fails, fix and repeat until pass.
-8. Restore any temporary mode/include changes unless they are part of the requested edit.
-9. Report mode + compile status.
-
-## Routing-Sensitive Edits
-
-Changed files in this set affect include routing:
-
-- `D:/War3/Maps/Xlimon/edit/AllJass.h`
-- `D:/War3/Maps/Xlimon/config/rewave.h`
-- `D:/War3/Maps/Xlimon/edit/config/UnitTest.h`
-- `D:/War3/Maps/Xlimon/edit/config/Main.h`
-
-Default behavior:
-
-- For Xlimon routing-sensitive edits, compile `VERSION_ALPHA` only.
-- Do not run an automatic Xlimon `ALPHA` + `UNITTEST` matrix unless the user explicitly asks for matrix validation or changed Xlimon files include `_Test.j`.
-- If temporary mode edits are needed for validation, save and restore the original `CURRENT_BUILD_VERSION`.
-
-If the user explicitly asks for matrix validation, run each requested mode sequentially through the wrapper. Do not infer an extra UNITTEST pass from an ALPHA/BETA/RELEASE request. Restore temporary test includes; the wrapper restores the mode after each invocation. No extra restored-mode compile is required.
-
-## Unit-Test Specific Checks
-
-Before any `VERSION_UNITTEST` compile:
-
-1. Verify `edit/config/UnitTest.h` includes the intended `_Test.j`.
-2. If the compile was triggered by a changed `_Test.j`, switch `edit/config/UnitTest.h` to that touched test file before compiling.
-3. Compile after switching the unit-test include.
-4. Report which test target was set in `edit/config/UnitTest.h`.
-
-## War3Lib Unit-Test Target Switching
-
-When validating War3Lib unit tests:
-
-1. Open `Jass/config/UnitTest.h` in the active War3Lib checkout.
-2. Manually point it to the intended test file before compile.
-3. If you switch the target test file, recompile immediately after each switch.
-4. Report which test target was set in `War3Lib/Jass/config/UnitTest.h`.
+- Xlimon 的 `config/rewave.h` 经 `edit/AllJass.h` 路由到 `edit/config/Main.h` 或 `edit/config/UnitTest.h`。只改路由文件仍默认 ALPHA，除非同时触发其他模式。
+- Xlimon 按用户指定或受影响的 `_Test.j` 核对 include。War3Lib 入口为 `Jass/config/UnitTest.h`。多模式在同一检出内串行运行，报告实际检出、目标与恢复结果。
+- 涉及编译器行为时核对当前 `Lua/compile/Compiler.lua` 和 `Lua/tasks/TaskCompile.lua`。日常验证以 vjassc 为准。
 
 ## Reporting Template
 
 - `Build mode: VERSION_ALPHA|VERSION_UNITTEST|...`
-- `Compile: PASS|FAIL`
+- `Compile: PASS|FAIL|BLOCKED|NOT RUN`
 - `Compiler backend: vjassc`
 - `If FAIL: first error file/line + fix status`
 - `If matrix run: ALPHA PASS/FAIL, UNITTEST PASS/FAIL, RESTORE: done (no recompile)`

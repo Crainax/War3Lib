@@ -1,6 +1,6 @@
 ---
 name: war3lib-tooltip
-description: War3Lib TooltipV2/TooltipHub本地托管提示、稳定根帧、延迟布局、分隔线、三切片与多卡生命周期。
+description: 在 War3Lib 修改或审查 TooltipHub、TooltipV2 根帧、延迟布局、三切片、锚点和多卡生命周期时使用。
 ---
 
 # TooltipV2 托管提示

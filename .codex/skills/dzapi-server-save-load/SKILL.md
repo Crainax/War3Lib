@@ -1,18 +1,18 @@
 ---
 name: dzapi-server-save-load
-description: War3/KK DzAPI 服务器存档读写与防刷设计规范。用于在 JASS/Zinc 中新增或重构服务器存档、每英雄/每角色成长经验、多 Key 共享每日/每局限制、只增存档、版本阶段封顶与未来扩展时，严格使用 DzAPI_Map_SaveServerValue、DzAPI_Map_GetServerValue、DzAPI_Map_StoreInteger、DzAPI_Map_GetStoredInteger、DzAPI_Map_StoreString、DzAPI_Map_GetStoredString，并遵循开局一次读取+内存缓存、63 位字符串限制、短 Key、存档 Key 宏常量、位串拼装与可选 UID 加盐校验策略。
+description: 在 War3 或 KK 的 JASS/Zinc 中新增、修改或审查 DzAPI 存档键、开局读取、写回、共享额度、只增累计或版本封顶时使用。
 ---
 
 # DzAPI 服务器存档读写规范
 
 ## 执行入口
 
-- 先读 `references/api-contract.md`，确认 API 语义、前缀规则、长度上限、错误码。
-- 再读 `references/patterns-and-snippets.md`，直接复用初始化缓存、写回、位串拼装、可选校验模板。
+- 改接口、前缀、长度、读取时机或错误处理时查 `references/api-contract.md`。
+- 实现缓存写回、位串拼装或可选校验时查 `references/patterns-and-snippets.md`。
 - 设计“多个角色各自积累经验、但共享每局/每日上限”时，再读 `references/multi-entity-progression.md`。
 - 仅在用户明确要求“加密/校验/防篡改”时启用校验模板；默认不加密。
 
-## 强制规则
+## 读写契约
 
 - 在文件头先声明本模块全部存档位宏常量（Key、版本号、上限值、节流参数）。
 - 默认使用 `DzAPI_Map_StoreInteger/GetStoredInteger` 与 `DzAPI_Map_StoreString/GetStoredString`；仅在确实需要自定义前缀或原始存取时使用 `SaveServerValue/GetServerValue`。
