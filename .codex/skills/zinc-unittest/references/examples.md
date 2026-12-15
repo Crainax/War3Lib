@@ -7,9 +7,9 @@
 private function RegisterUnitTestHooks() {
     UnitTestRegisterChatEvent(function () {
         if (GetEventPlayerChatString() == "qdt") {
-            Trace("[Xxx] run qdt")
+            Trace("[Xxx] run qdt");
         }
-    })
+    });
 }
 #endif
 ```
@@ -19,9 +19,9 @@ private function RegisterUnitTestHooks() {
 ```jass
 function Init() {
     UnitTestAutoTimer(0.3, 0.1, function() {
-        Trace("[Xxx] smoke")
-        assert.Boolean(true, "Xxx smoke should pass")
-    }, null)
+        Trace("[Xxx] smoke");
+        assert.Boolean(true, "Xxx smoke should pass");
+    }, null);
 }
 ```
 
@@ -29,21 +29,21 @@ function Init() {
 
 ```jass
 function TTestUTXxx1(player p) {
-    Test_Smoke()
+    Test_Smoke();
 }
 
 function onInit() {
-    trigger tr = CreateTrigger()
-    TriggerRegisterTimerEventSingle(tr, 0.5)
+    trigger tr = CreateTrigger();
+    TriggerRegisterTimerEventSingle(tr, 0.5);
     TriggerAddCondition(tr, Condition(function () {
-        Init()
-        DestroyTrigger(GetTriggeringTrigger())
-    }))
-    tr = null
+        Init();
+        DestroyTrigger(GetTriggeringTrigger());
+    }));
+    tr = null;
 
     UnitTestRegisterChatEvent(function () {
-        string str = GetEventPlayerChatString()
-        if (str == "s1") TTestUTXxx1(GetTriggerPlayer())
-    })
+        string str = GetEventPlayerChatString();
+        if (str == "s1") { TTestUTXxx1(GetTriggerPlayer()); }
+    });
 }
 ```

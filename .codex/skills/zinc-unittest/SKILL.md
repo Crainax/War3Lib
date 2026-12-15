@@ -10,7 +10,8 @@ description: War3Lib/Xlimon 的 Zinc 单元测试流程规范。用于创建或�
 ## 仓库分流
 
 - War3Lib：继续执行下方主流程，使用 `scripts/create_ut.sh`、`references/ut-file-layout.md`、`references/assert-trace-pattern.md`、`references/examples.md`。
-- Xlimon：使用 `scripts/create_xlimon_ut.sh`、`references/xlimon-ut-file-layout.md`、`references/xlimon-assert-trace-pattern.md`、`references/xlimon-examples.md`；不创建 War3Lib 专用的 `.cfg`/`[chain]`，而是切换 `edit/config/UnitTest.h`。
+- Xlimon：优先在当前地图检出中按本仓 `.codex/skills/zinc-unittest/SKILL.md` 操作。使用本技能附带的 Xlimon 版本时，从地图根目录按实际脚本位置调用 `scripts/create_xlimon_ut.sh`。布局和示例见 `references/xlimon-ut-file-layout.md`、`references/xlimon-assert-trace-pattern.md`、`references/xlimon-examples.md`；不创建 War3Lib 专用的 `.cfg`/`[chain]`，而是切换 `edit/config/UnitTest.h`。
+- LH 复用 [用例隔离](references/case-isolation.md)，其入口按 LH 的 AGENTS.md 处理，跳过下方两仓的生成与切换流程。
 - 不允许跨仓库混用生成脚本；运行前先用 `git rev-parse --show-toplevel` 核实根目录。
 
 ## 1. 建立三件套文件
@@ -39,6 +40,11 @@ description: War3Lib/Xlimon 的 Zinc 单元测试流程规范。用于创建或�
 4. 断言优先使用 `UnitTestFramwork.assert`：`Boolean/Integer/Real/String`。
 5. 需要输出到日志时优先用 `Trace(...)`（YDLua），不要依赖仅本地可见的原生提示。
 
+### 用例覆盖与恢复
+
+- 设计正常、边界、异常及权限分支。模拟时间、权益或存档时，按 [测试隔离与恢复](references/case-isolation.md) 保存并恢复状态，检查提前退出、延时和超时路径。
+- 测试变量、覆盖分支、注册函数及 onInit 调用都要隔离。临时切换入口时记录原内容，验证后只还原本次改动，保留已有工作区修改。
+
 ## 4. 宏保护与命名
 
 1. 测试专用注册与入口放在测试文件中；若写在业务库，必须加：`#if (CURRENT_BUILD_VERSION != VERSION_RELEASE)`。
@@ -62,7 +68,7 @@ description: War3Lib/Xlimon 的 Zinc 单元测试流程规范。用于创建或�
 
 ## Xlimon 快速流程
 
-1. 运行 `bash .codex/skills/zinc-unittest/scripts/create_xlimon_ut.sh edit/.../Xxx.j`。
+1. 在 Xlimon 根目录运行本仓 `bash .codex/skills/zinc-unittest/scripts/create_ut.sh edit/.../Xxx.j`。使用其他检出时核对 `--include-root` 指向当前项目。
 2. 默认仅在不存在时生成 `Xxx_Test.j`，并把 `edit/config/UnitTest.h` 的 include 切到该测试；只有确认旧壳可丢弃时才加 `--force`。
 3. 使用 `UnitTestAutoTimer`、`UnitTestFramwork.assert` 与 `Trace`；无 `Trace` 时使用带模块前缀的 `BJDebugMsg`。
 4. 验收 `_Test.j` 可直接触发核心断言，且可选 `.w3a/.w3u/.w3i` 与测试步骤匹配。

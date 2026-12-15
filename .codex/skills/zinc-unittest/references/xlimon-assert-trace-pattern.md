@@ -35,9 +35,9 @@ private function Test_Something() {
 
 function Init() {
     UnitTestAutoTimer(0.3, 0.1, function() {
-        Trace("[Xxx] Something test")
-        Test_Something()
-    }, null)
+        Trace("[Xxx] Something test");
+        Test_Something();
+    }, null);
 }
 ```
 

@@ -1,34 +1,45 @@
 ---
 name: zinc-j
-description: 本项目 .j 文件中的 Zinc（//! zinc ... //! endzinc）语法与约定：库/结构体写法、匿名函数（无闭包）最佳实践、回调参数传递、资源释放/置空、Hash 表键位与避免不必要新建 hashtable、以及 JASS 到 Zinc 迁移要点。
+description: 编写、迁移或审查 Warcraft III 的 JASS/Zinc .j 模块，处理回调重入、计时器上下文、玩家索引、句柄生命周期、哈希键与同步风险。
 ---
 
 # Zinc（本项目）语法与约定
+
+共享约定适用于 War3Lib、LH 和 Xlimon。项目专属的编译产物、日志名和哈希表路径按当前仓库判断。
 
 ## 必须遵守
 
 - 用 `//! zinc` / `//! endzinc` 包裹 Zinc 代码块。
 - 禁用 `++/--`；用 `+= 1` / `-= 1`。
 - 禁用 `break/continue`；用 `if` 分支或布尔开关改写。
-- 数组声明一律用 `type name[];`，不要写大小（例如 `integer a[10]` 是错的）。
+- 普通一维数组沿用 `type name[];`。结构体字段和多维数组按项目已有声明与目标编译器核对维度。
 - Zinc 的数组维度里不要写表达式（例如 `arr[HERO_COUNT + 1][5]`）；需要先把值算成常量再使用，或直接用固定上界。
-- 二维数组在底层是线性存储；只要索引映射不冲突（例如 `a[6][5]` 下 `(1,5)` 与 `(2,1)` 映射不同），可以按项目约定安全使用，不必为了“从 1 开始”额外预留整段 `[1]`。
+- 二维数组核对展开后的步长、上下界和总容量，尤其检查相邻两行的末项与首项是否重叠。
 - 返回类型用 `-> type` 写在参数列表后；无返回可省略。
 - 局部变量统一在函数/匿名函数开头声明：先基础类型，后句柄类型。
+- 分支外读取的局部变量在所有路径上先赋值，空分支也要有明确初值。
 - 函数定义顺序不再作为日常写法的硬性约束：`vjassc` 会处理上方函数直接调用下方函数的场景。
 - 仍需兼容 `jasshelper` 时，如果它只因函数顺序报错而 `vjassc` 能过，优先在该调用点改成 `xxxx.evaluate(...)`，少做大范围函数重排。
 - 本地场景（例如 UI 本地执行）禁止 `execute`，只能用 `evaluate`，否则有 OOS 风险。
 - 仅在本文件内引用的固定长文案/标签，不要另起一个只 `return "..."` 的函数；优先按 `CenterUp.j` 的 `GetResumeLabel()` 风格用函数式 `#define`，并在文件末尾配套 `#undef`。
 
-## 匿名函数（无闭包）
+## 玩家编号与表达式
 
-- 匿名函数内不能直接访问外层局部变量；需要显式传参。
-- 传参优先用结构体/库的 `static` 成员变量，并在回调结束后立刻清理为默认值（`null/0/""`）。
-- 临时触发器回调用 `CreateTrigger` + `TriggerAddCondition` + `TriggerEvaluate`，随后 `DestroyTrigger` 并置 `null`。
+- `GetPlayerId(p)` 和 `Player(slot)` 从 0 开始。`GetConvertedPlayerId(p)` 和 `ConvertedPlayer(pid)` 从 1 开始。先查数组的写入端和 API 约定，再在边界转换一次。测试首末玩家、空槽和无效索引，保留已有存档编号。
+- `'R015'` 等四字符原始 ID 是整数，`"R015"` 是字符串。静态标量显式初始化，复用的实例字段在每次分配时重置。
+- 避免 `cond ? a : b` 和布尔值乘数字。若已引入 `ConversionUtils`，纯值可用 `I3/R3/S3`。函数实参都会求值，涉及随机数、创建资源、可能除零或无效索引时用显式 `if/else`。
+
+## 匿名函数与上下文
+
+- 匿名函数不能捕获外层局部变量。同步且不会重入时可用临时 static 并在返回后清理。嵌套回调保存并恢复外层上下文，复杂场景使用参数栈。延时、多实例任务按实例或计时器独立绑定。
+- 涉及反伤、递归枚举、延时或取消时，查 [参数栈和任务隔离](references/callback-params.md)。入栈失败立即退出，禁止弹出外层数据。
+- 编写 `ForGroup`、计时器、触发器或就绪通知时，查 [匿名回调与生命周期](references/anonymous-functions.md)。临时条件链用 `TriggerEvaluate`，长期事件保留到注销。
 
 ## 句柄生命周期（资源释放）
 
-- 创建出来的句柄资源（`timer/trigger/group/effect/location/...`）：按对应 `Destroy*` / `Remove*` API 释放，并在作用域末尾 `= null`。
+- 本地 UI 分支及其调用链保持经典 JASS 句柄分配与回收全端对等，即建即销仍可能造成分叉。`GetHandleId` 可作本机查表键，不能用于跨端排序、平局裁决或目标选择。
+
+- 逐条核对正常、提前返回、取消路径。自有临时句柄按对应 API 释放一次，池化对象归还原池，借入句柄只解除局部引用。长期资源由所有者在注销时回收。句柄局部变量用完置 `null`。
 - 可分配结构体（通过 `allocate()` / `create()` 取得实例）析构只写 `method onDestroy()`；外部必须调用实例的 `.destroy()`，使子句柄清理与结构体回收一起执行。
 - 不要把 `destroy1()` 当作可分配结构体的析构函数：它只是普通方法，既不会自动触发 `onDestroy()`，也不会回收结构体实例。`destroy1()` 仅可用于 `struct X []` 这类静态管理器的内部 UI 清理流程。
 - 不要自定义 `destroy()`。
@@ -55,7 +66,7 @@ description: 本项目 .j 文件中的 Zinc（//! zinc ... //! endzinc）语法�
 
 - JASS 默认 `public`；Zinc 默认 `private`：需要对外可见的函数/全局变量要显式 `public`。
 - `loop/exitwhen/endloop` 优先改写为 Zinc 的范围 `for (a <= i <= b)` 或常规 for。
-- timer/trigger 的一次性逻辑优先改成匿名回调。
+- timer/trigger 的一次性逻辑优先改成匿名回调。转换时按 [迁移对照与核对清单](references/jass-to-zinc.md) 检查边界、宏和对外入口。
 
 ## Hash 表键位
 
@@ -70,10 +81,7 @@ description: 本项目 .j 文件中的 Zinc（//! zinc ... //! endzinc）语法�
 $files = 'D:\War3\Library\War3Lib\Jass\core\table\Hash_UnitDefine.j','D:\War3\Library\War3Lib\Jass\core\table\Hash_ItemDefine.j','D:\War3\Library\War3Lib\Jass\core\table\Hash_BIDefine.j'; foreach ($file in $files) { Write-Host "FILE $file"; $defs = Select-String -Path $file -Pattern '^\s*#define\s+(\S+)\s+(-?\d+)\b' | ForEach-Object { [pscustomobject]@{ Line=$_.LineNumber; Name=$_.Matches[0].Groups[1].Value; Value=[int64]$_.Matches[0].Groups[2].Value; Text=$_.Line.Trim() } }; $defs | Group-Object Value | Where-Object Count -gt 1 | ForEach-Object { Write-Host "  DUP VALUE $($_.Name)"; $_.Group | ForEach-Object { Write-Host ("    L{0}: {1}" -f $_.Line, $_.Text) } }; $defs | Group-Object Name | Where-Object Count -gt 1 | ForEach-Object { Write-Host "  DUP NAME $($_.Name)"; $_.Group | ForEach-Object { Write-Host ("    L{0}: {1}" -f $_.Line, $_.Text) } } }
 ```
 
-## References（按需加载）
+## 其他参考
 
-- `references/jass-to-zinc.md`
-- `references/anonymous-functions.md`
-- `references/callback-params.md`
-- `references/method-syntax.md`
-- `references/function-order-and-indirect-call.md`
+- 结构体定义与析构示例见 [方法速查](references/method-syntax.md)。
+- 区分 vjassc 与 jasshelper 的跨位置调用时，见 [函数顺序与间接调用](references/function-order-and-indirect-call.md)。
