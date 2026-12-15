@@ -548,6 +548,7 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
             });
             hardware.regWheelEvent(function() {
                 thistype view = first;
+                if (view == 0 || !DzIsWindowActive()) {return;}
                 while (view != 0) {
                     if (view.wheel(DzGetWheelDelta(), hardware.getMouseX(), hardware.getMouseY())) {return;}
                     view = view.next;

@@ -13,9 +13,27 @@ library UIExtendEvent requires Hardware,UIHashTable,UILifeCycle {
     //UI的扩充事件回调事件(参数是Frame不是UI结构实例)
     public type uiEvent extends function(integer);
 
+    // DzIsMouseOverUI 受战场视口影响，不能用它过滤控制台上的普通 BUTTON。
+    private function dispatchLeft(integer frame, integer key, boolean active) {
+        uiEvent func;
+        if (!active || frame == 0) {return;}
+        func = LoadInteger(HASH_UI,frame,key);
+        // 只有登记过扩展事件的普通 Frame 才允许查询启用状态。
+        if (func != 0 && DzFrameIsVisible(frame) && DzFrameGetEnable(frame)) {
+            func.evaluate(frame);
+        }
+    }
+
     public struct uiEventState []{
         static boolean rcStart = false;   // 是否开始右键点击
         static integer uiId = 0;         // 点击开始时的UI(判断是否进入过UI)
+
+        #if (CURRENT_BUILD_VERSION == VERSION_UNITTEST)
+        static method testLeft(integer frame, boolean down, boolean active) {
+            if (down) {dispatchLeft(frame,HASH_KEY_UI_EXTEND_EVENT_LEFT_DOWN,active);}
+            else {dispatchLeft(frame,HASH_KEY_UI_EXTEND_EVENT_LEFT_UP,active);}
+        }
+        #endif
     }
 
     public module extendEvent {
@@ -88,25 +106,11 @@ library UIExtendEvent requires Hardware,UIHashTable,UILifeCycle {
     }
 
     function onInit () {
-        hardware.regLeftDownEvent(function () { //注册左键按下事件
-            integer currentUI;
-            uiEvent func;
-            if (!DzIsMouseOverUI()) {return;}
-            currentUI = DzGetMouseFocus();
-            if (HaveSavedInteger(HASH_UI,currentUI,HASH_KEY_UI_EXTEND_EVENT_LEFT_DOWN)) {
-                func = LoadInteger(HASH_UI,currentUI,HASH_KEY_UI_EXTEND_EVENT_LEFT_DOWN);
-                func.evaluate(currentUI);
-            }
+        hardware.regLeftDownEvent(function () {
+            dispatchLeft(DzGetMouseFocus(),HASH_KEY_UI_EXTEND_EVENT_LEFT_DOWN,DzIsWindowActive());
         });
         hardware.regLeftUpEvent(function () { //注册左键抬起事件,在click事件之前触发
-            integer currentUI;
-            uiEvent func;
-            if (!DzIsMouseOverUI()) {return;} //如果鼠标不在游戏内，就不响应该事件
-            currentUI = DzGetMouseFocus();
-            if (HaveSavedInteger(HASH_UI,currentUI,HASH_KEY_UI_EXTEND_EVENT_LEFT_UP)) {
-                func = LoadInteger(HASH_UI,currentUI,HASH_KEY_UI_EXTEND_EVENT_LEFT_UP);
-                func.evaluate(currentUI);
-            }
+            dispatchLeft(DzGetMouseFocus(),HASH_KEY_UI_EXTEND_EVENT_LEFT_UP,DzIsWindowActive());
         });
         hardware.regRightDownEvent(function () {
             if (uiEventState.uiId != 0) {

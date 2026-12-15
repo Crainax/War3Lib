@@ -59,7 +59,7 @@ TEXTAREA
 #include "Crainax/config/SharedMethod.h" // 结构体共用方法
 #include "Crainax/ui/constants/UIConstants.j" // UI常量
 
-library UnitPanel requires UIButton,UIText,UIImage,UIExtendEvent,Icon,UnitSelect {
+library UnitPanel requires UIButton,UIText,UIImage,UIExtendEvent,Icon,UnitSelect,NumberFormatter,UILayer,Hardware {
 
 
     public struct unitPanel []{
@@ -130,6 +130,35 @@ library UnitPanel requires UIButton,UIText,UIImage,UIExtendEvent,Icon,UnitSelect
         #undef onUnitPanelTrigger
         #undef onUnitPanelAllEvents
 
+        // 图标仍由原生面板显示。命中按钮放在普通 Frame 底层，让前面的面板自然获得焦点。
+        // SIMPLEBUTTON 会在普通 Frame 之前截走鼠标，而且 DzGetMouseFocus 可能停在上一个按钮。
+        private static method createHit(icon art) -> uiBtn {
+            uiBtn hit;
+            if (art == 0 || art.parent == 0 || art.mainImage.ui == 0 || uilayer.lv[1] == 0) {return 0;}
+            hit = uiBtn.createBlank(uilayer.lv[1]);
+            if (hit == 0 || hit.ui == 0) {return 0;}
+            art.clickBtn = hit;
+            return hit.setAllPoint(art.mainImage.ui).show(false);
+        }
+
+        // 普通按钮不继承 SimpleFrame 的显隐。只在原生图标切换时更新，避免重复 show 改变顺序。
+        private static method refreshHit(icon art) {
+            boolean visible;
+            if (art == 0 || art.clickBtn == 0 || art.clickBtn.ui == 0) {return;}
+            // mainImage 是 SimpleTexture，只有读它所属的 SimpleFrame 才能得到面板显隐。
+            visible = KKSimpleFrameIsVisible(art.parent);
+            if (visible != DzFrameIsVisible(art.clickBtn.ui)) {art.clickBtn.show(visible);}
+        }
+
+        private static method refreshHits() {
+            refreshHit(iconAttack);
+            refreshHit(iconArmor);
+            refreshHit(iconHero);
+            #ifdef UnitPanelShowBuilding
+            refreshHit(iconBuilding);
+            #endif
+        }
+
         // 地图初始化
         private static method mapInit () {
             integer parent,child;
@@ -143,7 +172,7 @@ library UnitPanel requires UIButton,UIText,UIImage,UIExtendEvent,Icon,UnitSelect
                 .setSize(0.027, 0.027)
                 .setPoint(ANCHOR_CENTER, DzFrameGetPortrait(), ANCHOR_RIGHT, 0.0295, -0.006)
                 .setTexture(UNITPANEL_ICON_TEXTURE_ATTACK);
-            btn = iconAttack.getClickBtn()
+            btn = createHit(iconAttack)
                 .spEnter(function(integer frame) {if (trAttackEnter != null) TriggerEvaluate(trAttackEnter);})
                 .spLeave(function(integer frame) {if (trAttackLeave != null) TriggerEvaluate(trAttackLeave);})
                 .spClick(function(integer frame) {if (trAttackClick != null) TriggerEvaluate(trAttackClick);})
@@ -165,7 +194,7 @@ library UnitPanel requires UIButton,UIText,UIImage,UIExtendEvent,Icon,UnitSelect
                 .setSize(0.027, 0.027)
                 .setPoint(ANCHOR_CENTER, DzFrameGetPortrait(), ANCHOR_RIGHT, 0.0295, -0.037)
                 .setTexture(UNITPANEL_ICON_TEXTURE_ARMOR);
-            btn = iconArmor.getClickBtn()
+            btn = createHit(iconArmor)
                 .spEnter(function(integer frame) {if (trArmorEnter != null) TriggerEvaluate(trArmorEnter);})
                 .spLeave(function(integer frame) {if (trArmorLeave != null) TriggerEvaluate(trArmorLeave);})
                 .spClick(function(integer frame) {if (trArmorClick != null) TriggerEvaluate(trArmorClick);})
@@ -187,7 +216,7 @@ library UnitPanel requires UIButton,UIText,UIImage,UIExtendEvent,Icon,UnitSelect
                 .setSize(0.027, 0.027)
                 .setPoint(ANCHOR_CENTER, DzFrameGetPortrait(), ANCHOR_RIGHT, 0.1235, -0.02)
                 .setTexture(UNITPANEL_ICON_TEXTURE_STR);
-            btn = iconHero.getClickBtn()
+            btn = createHit(iconHero)
                 .spEnter(function(integer frame) {if (trHeroEnter != null) TriggerEvaluate(trHeroEnter);})
                 .spLeave(function(integer frame) {if (trHeroLeave != null) TriggerEvaluate(trHeroLeave);})
                 .spClick(function(integer frame) {if (trHeroClick != null) TriggerEvaluate(trHeroClick);})
@@ -232,7 +261,7 @@ library UnitPanel requires UIButton,UIText,UIImage,UIExtendEvent,Icon,UnitSelect
                 .setSize(0.027, 0.027)
                 .setPoint(ANCHOR_CENTER, DzFrameGetPortrait(), ANCHOR_RIGHT, 0.1235, -0.02)
                 .setTexture("ReplaceableTextures\\CommandButtons\\BTNTownHall.blp");
-            btn = iconBuilding.getClickBtn()
+            btn = createHit(iconBuilding)
                 .spEnter(function(integer frame) {if (trBuildingEnter != null) TriggerEvaluate(trBuildingEnter);})
                 .spLeave(function(integer frame) {if (trBuildingLeave != null) TriggerEvaluate(trBuildingLeave);})
                 .spClick(function(integer frame) {if (trBuildingClick != null) TriggerEvaluate(trBuildingClick);})
@@ -462,6 +491,7 @@ library UnitPanel requires UIButton,UIText,UIImage,UIExtendEvent,Icon,UnitSelect
     private static method onInit () {
         //在游戏开始0.0秒后再调用
         trigger tr = CreateTrigger();
+        hardware.regUpdateEvent(function thistype.refreshHits);
         TriggerRegisterTimerEventSingle(tr,0.0);
         TriggerAddCondition(tr,Condition(function (){
             moveOutAll(); // 把所有原生UI移走

@@ -43,6 +43,49 @@ library UTUnitPanel requires UnitPanel, UnitTestUIRuler, UIButton, UIImage, UITe
 	real testBtnAbsW = 0.125;
 	real testBtnAbsH = 0.022;
 
+	private unit testHero;
+	private unit testCaster;
+
+	// 由原生选中面板决定显隐。按钮与图标分属普通 Frame 和 SimpleFrame 两棵树。
+	private function Test_Hit(icon art, boolean expected, string label) {
+		uiBtn hit = art.clickBtn;
+		assert.Boolean(hit != 0 && hit.ui != 0 && art.getClickBtn() == hit, "[UnitPanel] " + label + " reuses hit");
+		assert.Boolean(DzFrameGetParent(hit.ui) == uilayer.lv[1], "[UnitPanel] " + label + " ordinary button layer");
+		assert.Boolean(KKSimpleFrameIsVisible(art.parent) == expected && DzFrameIsVisible(hit.ui) == expected,
+			"[UnitPanel] " + label + " follows native visibility");
+	}
+
+	private function Test_Hits(string scene, boolean single, boolean hero) {
+		Test_Hit(unitPanel.iconAttack, single, scene + " attack");
+		Test_Hit(unitPanel.iconArmor, single, scene + " armor");
+		Test_Hit(unitPanel.iconHero, hero, scene + " attributes");
+	}
+
+	private function Test_Selection() {
+		// 只切换玩家一的选择，另一客户端不应出现透明命中区。
+		UnitTestAutoTimer(1.0, 0.7, function() {
+			ClearSelection();
+			SelectUnitForPlayerSingle(testHero, Player(0));
+		}, function() {
+			Test_Hits("hero", GetLocalPlayer() == Player(0), GetLocalPlayer() == Player(0));
+			SelectUnitForPlayerSingle(testCaster, Player(0));
+		});
+		UnitTestAutoTimer(2.4, 0.7, function() {
+			Test_Hits("caster", GetLocalPlayer() == Player(0), false);
+			SelectUnitAddForPlayer(testHero, Player(0));
+		}, function() {
+			Test_Hits("group", false, false);
+			ClearSelection();
+		});
+		UnitTestAutoTimer(3.8, 0.7, function() {
+			Test_Hits("none", false, false);
+			SelectUnitForPlayerSingle(testHero, Player(0));
+		}, function() {
+			Test_Hits("restored", GetLocalPlayer() == Player(0), GetLocalPlayer() == Player(0));
+			Trace("[UT_DONE] UnitPanel");
+		});
+	}
+
 	function UnitPanelTestMoveRelHidden(boolean hard) {
 		if (testBtnRelCheck != 0 && testBtnRelCheck.ui != 0) {
 			testBtnRelCheck.clearPoint().setAbsPoint(ANCHOR_BOTTOMLEFT, -1.0, 0.0);
@@ -327,6 +370,8 @@ library UTUnitPanel requires UnitPanel, UnitTestUIRuler, UIButton, UIImage, UITe
 			// 为玩家1创建女巫和牧师
 			witch1 = CreateUnit(Player(0), 'hsor', 200, 200, 270);  // 创建女巫
 			priest1 = CreateUnit(Player(0), 'hmpr', 200, -200, 270); // 创建牧师
+			testHero = hero;
+			testCaster = witch1;
 
 			// 在地图远角创建玩家2的女巫和牧师
 			witch2 = CreateUnit(Player(11), 'hsor', 5000, 5000, 270);  // 创建玩家12的女巫
@@ -376,6 +421,7 @@ library UTUnitPanel requires UnitPanel, UnitTestUIRuler, UIButton, UIImage, UITe
 		}));
 		tr = null;
 
+		Test_Selection();
 		UnitTestRegisterChatEvent(function () {
 			string str = GetEventPlayerChatString();
 			integer i = 1;

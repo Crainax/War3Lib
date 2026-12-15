@@ -112,8 +112,15 @@ library UIExtendDrag requires UIExtendEvent, UIExtendResize {
 
         static method onInit() {
             hardware.regLeftUpEvent(function thistype.releaseMouse);
+            // 在窗口外松手可能收不到抬起事件，失焦时结束本地抓取。
+            hardware.regUpdateEvent(function () {
+                if (thistype.draggingFrame != 0 && !DzIsWindowActive()) {
+                    thistype.releaseMouse();
+                }
+            });
             hardware.regMoveEvent(function () {
                 if (thistype.draggingFrame != 0) {
+                    if (!DzIsWindowActive()) {thistype.releaseMouse(); return;}
                     thistype.moveMouse(hardware.getMouseX(),hardware.getMouseY());
                 }
             });

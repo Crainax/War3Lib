@@ -269,8 +269,12 @@ library FrameScrollbar requires FrameCoordinates, FrameTheme, UIImage, UIButton,
                     cur = after;
                 }
             });
+            // 拖动时动画时钟已停止，需在渲染回调里检查窗口外松手造成的失焦。
+            hardware.regUpdateEvent(function() {
+                if (dragging != 0 && !DzIsWindowActive()) { dragging = 0; }
+            });
             hardware.regMoveEvent(function() {
-                if (dragging != 0 && !DzFrameIsVisible(dragging.root.ui)) { dragging = 0; }
+                if (dragging != 0 && (!DzIsWindowActive() || !DzFrameIsVisible(dragging.root.ui))) { dragging = 0; }
                 if (dragging != 0) { dragging.move(dragging.axis()); }
             });
             hardware.regLeftUpEvent(function() { dragging = 0; });

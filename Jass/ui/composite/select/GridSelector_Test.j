@@ -256,17 +256,33 @@ library UTGridSelector requires GridSelector {
     // 通过游戏内拖动入口更新中心点。旧区域和第 4 行被裁掉的部分都应拒绝输入。
     private function dragAndScroll() {
         integer port;
+        adaptiveFrame panel;
+        integer hit;
         real x;
         real y;
         real oldX;
         real oldY;
+        real startY;
+        real gripY;
         if (!view.isExist()) {return;}
         port = view.testViewport();
         oldX = frameCoordinates.centerCoordinate(port, true);
         oldY = frameCoordinates.centerCoordinate(port, false);
-        uiDragger.begin(view.testPanel().testDragHit());
-        uiDragger.moveMouse(hardware.getMouseX() + 0.047, hardware.getMouseY() - 0.04);
+        panel = view.testPanel();
+        hit = panel.testDragHit();
+        startY = panel.getDragY();
+        panel.setDragPosition(panel.getDragX(), 0);
+        // 此夹具还带四个操作按钮。取第三行与半露第四行之间的空隙作为抓取点。
+        gripY = frameCoordinates.centerCoordinate(port, false) - DzFrameGetHeight(port) * 0.5 + 0.029;
+        check(gripY > 0 && gripY < 0.12, "网格行间空隙落在底栏 y=" + R2SW(gripY, 0, 4));
+        // 只注入焦点和窗口状态，按下必须经扩展事件绑定进入拖动处理器。
+        uiEventState.testLeft(hit, true, false);
+        check(uiDragger.draggingFrame == 0, "非活动窗口不能抓取面板");
+        uiEventState.testLeft(hit, true, true);
+        check(uiDragger.draggingFrame == hit, "底栏按下取得面板抓取");
+        uiDragger.moveMouse(hardware.getMouseX() + 0.047, hardware.getMouseY() + startY - panel.getDragY() - 0.04);
         uiDragger.releaseMouse();
+        check(uiDragger.draggingFrame == 0, "跨出底栏后全局松手释放面板");
         x = frameCoordinates.centerCoordinate(port, true);
         y = frameCoordinates.centerCoordinate(port, false);
         check(RAbsBJ(x - oldX - 0.047) < 0.0001 && RAbsBJ(y - oldY + 0.04) < 0.0001, "视口跟随拖动");

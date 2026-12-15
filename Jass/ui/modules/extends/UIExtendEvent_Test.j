@@ -7,10 +7,48 @@
 //! zinc
 
 //自动生成的文件
-library UTUIExtendEvent requires UIExtendEvent {
+library UTUIExtendEvent requires UIExtendEvent, UIButton, UIImage {
 
 	uiBtn btn = 0;
 	uiImage img = 0;
+	private integer downs = 0;
+	private integer ups = 0;
+
+	private function Test_LeftPair(integer frame, boolean active) {
+		uiEventState.testLeft(frame, true, active);
+		uiEventState.testLeft(frame, false, active);
+	}
+
+	// 用指定焦点走真实分发，以便后台测试客户端也能逐项校验过滤条件。
+	private function Test_LeftDispatch() {
+		uiBtn target = uiBtn.createBlank(DzGetGameUI())
+			.setSize(0.025, 0.025).setAbsPoint(ANCHOR_CENTER, 0.4, 0.06)
+			.exLeftDown(function(integer frame) {downs += 1;})
+			.exLeftUp(function(integer frame) {ups += 1;});
+		integer frame = target.ui;
+		Test_LeftPair(frame, true);
+		assert.Integer(downs, 1, "[UIExtendEvent] bottom down");
+		assert.Integer(ups, 1, "[UIExtendEvent] bottom up");
+		Test_LeftPair(frame, false);
+		Test_LeftPair(0, true);
+		Test_LeftPair(DzGetGameUI(), true);
+		assert.Boolean(downs == 1 && ups == 1, "[UIExtendEvent] inactive or unbound");
+		target.show(false);
+		Test_LeftPair(frame, true);
+		assert.Boolean(downs == 1 && ups == 1, "[UIExtendEvent] hidden");
+		target.show(true);
+		DzFrameSetEnable(frame, false);
+		Test_LeftPair(frame, true);
+		assert.Boolean(downs == 1 && ups == 1, "[UIExtendEvent] disabled");
+		DzFrameSetEnable(frame, true);
+		Test_LeftPair(frame, true);
+		assert.Boolean(downs == 2 && ups == 2, "[UIExtendEvent] reenabled");
+		target.destroy();
+		Test_LeftPair(frame, true);
+		assert.Boolean(downs == 2 && ups == 2, "[UIExtendEvent] destroyed");
+		Trace("[UT_DONE] UIExtendEvent");
+	}
+
 	function TTestUTUIExtendEvent1 (player p) {
 		img = uiImage.create(DzGetGameUI())
 			.setSize(0.035,0.035)
@@ -94,6 +132,7 @@ library UTUIExtendEvent requires UIExtendEvent {
 		}));
 		tr = null;
 
+		UnitTestAutoTimer(0.8, 0.1, function Test_LeftDispatch, null);
 		UnitTestRegisterChatEvent(function () {
 			string str = GetEventPlayerChatString();
 			integer i = 1;
