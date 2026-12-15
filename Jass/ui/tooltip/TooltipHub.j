@@ -7,6 +7,7 @@
 // 来源帧标识当前归属，旧来源的离开事件不会撤销新提示。
 library TooltipHub requires TooltipV2, Hardware, FrameCoordinates {
     public struct tipUI [] {
+        private static constant real BELOW_GAP = 0.005; // 下方提示与参照帧的垂直间距
         private static tooltipV2 pool[];              // 按需分配的三个复用槽
         private static tooltipV2 active[];            // 本次提交的有序卡片
         private static boolean selected[];            // 本轮已借出的槽位
@@ -30,7 +31,7 @@ library TooltipHub requires TooltipV2, Hardware, FrameCoordinates {
         private static real gap = 0.012;              // 卡片与参照物的逻辑间距
         private static real totalWidth = 0;           // 最近一次布局的卡组总宽
         private static real totalHeight = 0;          // 最近一次布局的卡组总高
-        private static integer placement = 0;         // 0 默认，1 近控件，2 按钮侧边居中，3 固定
+        private static integer placement = 0;         // 0 默认，1 近控件，2 按钮侧边居中，3 固定，4 正下方居中
         private static integer nearFrame = 0;         // 当前参照帧
         private static integer nearPanel = 0;         // 需要避让的面板
         private static boolean above = false;         // 近控件模式优先置于上方
@@ -120,13 +121,18 @@ library TooltipHub requires TooltipV2, Hardware, FrameCoordinates {
         static method placeNearFrameSide(integer frame) {
             placeNearFrame(frame,false); placement = 2;
         }
+        // 提示顶边距参照帧底边 0.005，整组水平居中并夹紧在屏幕内，同时避让原生提示。
+        static method placeBelowFrame(integer frame) {
+            placeNearFrame(frame,false); placement = 4; topAligned = true;
+        }
         // 一次提交整组；所有选中槽位测量完成后才一起切换。
         static method commit() {
             integer i;
             boolean sameRegion = placement == shownPlacement;
-            if (placement == 1 || placement == 2) { sameRegion = sameRegion && ((nearPanel != 0 && nearPanel == shownPanel) || nearFrame == shownFrame); }
+            if (placement == 1 || placement == 2 || placement == 4) { sameRegion = sameRegion && ((nearPanel != 0 && nearPanel == shownPanel) || nearFrame == shownFrame); }
             else if (placement == 3) { sameRegion = sameRegion && x == shownX && y == shownY && topAligned == shownTop; }
             if (!building) { return; }
+            if (placement == 4 && nearFrame == 0) { hideAll(); return; }
             size = 0;
             for (0 <= i < 3) {
                 if (selected[i]) {
@@ -138,7 +144,7 @@ library TooltipHub requires TooltipV2, Hardware, FrameCoordinates {
             }
             building = false;
             if (size == 0 || error != 0) { hideAll(); return; }
-            nativeAvoid(placement == 0); dirty = true;
+            nativeAvoid(placement == 0 || placement == 4); dirty = true;
         }
         // 单卡便捷入口；返回的槽位可继续设置副标题、页脚等，提交会合并到下一帧。
         static method showTitle(integer source, string title) -> tooltipV2 {
@@ -196,7 +202,11 @@ library TooltipHub requires TooltipV2, Hardware, FrameCoordinates {
             totalWidth = w; totalHeight = h;
             right = x; bottom = y;
             if (topAligned) { bottom = y-h; }
-            if (placement == 2) {
+            if (placement == 4) {
+                if (nearFrame == 0) { hideAll(); return true; }
+                right = frameCoordinates.centerRealCoordinate(nearFrame,true) + w*0.5;
+                bottom = frameCoordinates.centerRealCoordinate(nearFrame,false) - DzFrameGetRealHeight(nearFrame)*0.5 - BELOW_GAP - h;
+            } else if (placement == 2) {
                 if (nearFrame != 0) {
                     cx = frameCoordinates.centerRealCoordinate(nearFrame,true);
                     cy = frameCoordinates.centerRealCoordinate(nearFrame,false);
@@ -256,7 +266,7 @@ library TooltipHub requires TooltipV2, Hardware, FrameCoordinates {
                 }
             }
             for (0 <= i < size) { active[i].show(true); }
-            nativeAvoid(placement == 0);
+            nativeAvoid(placement == 0 || placement == 4);
             shownPlacement = placement; shownFrame = nearFrame; shownPanel = nearPanel;
             shownX = x; shownY = y; shownTop = topAligned;
             seenRevision = tooltipV2.managedRevision; dirty = false;

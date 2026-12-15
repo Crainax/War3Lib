@@ -25,6 +25,12 @@ slot 和 Fill 返回值都是借用，不能保存为模块 static tooltip，不
 - `FillSetTooltip(tooltipV2 tip, player p, integer setId, boolean usePlayerState, boolean showUnlockThreshold) -> tooltipV2`：套装图标/标题/总等级/效果，GridBlock 展示散件。虚拟替代散件保留冥渊啼血图标与名称，未拥有散件由 V2 自己管理灰态。
 - `FillLockedChoiceTooltip(tooltipV2 tip, integer slot, string description) -> tooltipV2`：锁定选项文本卡。
 
+## 顶部资源栏
+
+在地图的同步 `onInit` 中调用 `resUI.hideNativeBar()` 可整体移走原生资源栏。只移走维修费用文字时调用 `resUI.hideNativeUpkeep()`。两种方式都支持 `resUI.setText(p,4,text)`，第四格只显示文字。地图仍可通过 `RES_UI_HIDE_1` 至 `RES_UI_HIDE_3` 禁用对应自定义槽。
+
+前三格在 0 秒创建按钮。可提前同步注册 `resUI.onEnter(pos,func)` 和 `resUI.onLeave(pos,func)`。进入回调中取 `resUI.getButtonFrame(pos)` 作为 owner，在 `tipUI.begin(owner)` 填好内容后、`commit()` 前调用 `tipUI.placeBelowFrame(owner)`。整组按实测宽度居中，顶边距按钮底边 0.005，自动夹紧并避让原生提示。离开时调用 `tipUI.hideByOwner(owner)`。
+
 ## Selector
 
 `GetSelectIconFrameAsync()` 只在 enter/leave/销毁补发 leave 的回调域提供图标 owner。`PlaceSelectTooltipAsync()` 优先图标上方；双卡或上方空间不足时基于整个 Selector 主框左右翻侧、底对齐，再执行屏幕夹紧。两侧均无法容纳标准宽双卡时，若图标上方有空间则回退上方，避免夹紧后盖住选择图标。
