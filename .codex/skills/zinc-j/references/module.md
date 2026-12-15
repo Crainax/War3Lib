@@ -37,6 +37,14 @@
 $files = 'D:\War3\Library\War3Lib\Jass\core\table\Hash_UnitDefine.j','D:\War3\Library\War3Lib\Jass\core\table\Hash_ItemDefine.j','D:\War3\Library\War3Lib\Jass\core\table\Hash_BIDefine.j'; foreach ($file in $files) { Write-Host "FILE $file"; $defs = Select-String -Path $file -Pattern '^\s*#define\s+(\S+)\s+(-?\d+)\b' | ForEach-Object { [pscustomobject]@{ Line=$_.LineNumber; Name=$_.Matches[0].Groups[1].Value; Value=[int64]$_.Matches[0].Groups[2].Value; Text=$_.Line.Trim() } }; $defs | Group-Object Value | Where-Object Count -gt 1 | ForEach-Object { Write-Host "  DUP VALUE $($_.Name)"; $_.Group | ForEach-Object { Write-Host ("    L{0}: {1}" -f $_.Line, $_.Text) } }; $defs | Group-Object Name | Where-Object Count -gt 1 | ForEach-Object { Write-Host "  DUP NAME $($_.Name)"; $_.Group | ForEach-Object { Write-Host ("    L{0}: {1}" -f $_.Line, $_.Text) } } }
 ```
 
+## 同步确定性与 HandleID
+
+- 禁止把 `GetHandleId` 的数值当成跨客户端稳定 ID，参与单位/物品的排序、`min/max`、平局裁决、目标选择、移动坐标、奖励归属或其他同步游戏状态决策。不同客户端可因本地 UI、特效、计时器等句柄创建/释放时序不同而获得不同的 HandleID。
+- 典型 OOS 反例：Group 中多个怪物生命值相同，再以 `GetHandleId(target) < resultId` 决定技能目标；某端可能选择不同单位，继而使位移、碰撞、伤害次数和原生随机序列分叉。
+- 允许把 `GetHandleId(handle)` 仅作为本地 Hashtable parent/child key，在同一客户端围绕同一 handle 成对 `Save/Load/Remove`；也允许写入诊断日志。此类用法不得反向影响跨客户端对象顺序或业务分支。
+- 需要确定性裁决时，优先使用同步创建序号、业务槽位，或由同步状态组成的完整排序键，例如生命值、单位类型、owner、X/Y 坐标。若剩余候选在所有会影响结果的字段上完全相同，必须保证任选一个也产生完全相同的可观察结果，禁止最后退回 HandleID 或 Group 枚举顺序决定不同坐标/对象状态。
+- Review `GetHandleId` 时逐个区分“仅作本地键”和“参与同步决策”；可重点搜索其与 `<`、`>`、排序、候选选择及世界状态写入的组合，不要机械删除安全的 Hashtable 键用法。
+
 ## 其他参考
 
 - 结构体定义与析构示例见 [方法速查](method-syntax.md)。

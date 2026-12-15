@@ -1,0 +1,4 @@
+interface:
+  display_name: "Xlimon Build Guard"
+  short_description: "Compile guard for Xlimon ALPHA and War3Lib unit-test validation"
+  default_prompt: "After Xlimon code changes, compile with vjassc in VERSION_ALPHA by default and run Xlimon VERSION_UNITTEST only when explicitly requested or Xlimon _Test.j files changed. After War3Lib code changes, validate through VERSION_UNITTEST and switch the relevant UnitTest.h target before compiling."

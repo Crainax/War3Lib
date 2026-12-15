@@ -1,4 +1,0 @@
-interface:
-  display_name: "War3Lib/Xlimon 物编规范"
-  short_description: "按仓库安全生成物编并检查 ID 冲突"
-  default_prompt: "Use $xlimon-objeditor-map to safely update War3Lib or Xlimon object-editor data with the repository-specific workflow."

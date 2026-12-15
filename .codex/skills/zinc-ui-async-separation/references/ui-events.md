@@ -10,6 +10,14 @@
 2. 事件参数写入（`currentPosAsync` / `args*` / `eventdata.bind*`）
 3. 触发异步到同步桥接（如 `syncBus.DzSyncDataEx`）
 
+## 本地 UI 路径的经典 JASS 句柄对等（OOS 硬规则）
+
+- 本地 UI 更新不等于允许本地创建经典 JASS handle/agent。`GetLocalPlayer()`、`on*/sp*`、`unitSelect.onAsync*` 及其专属 helper 内，禁止不同客户端不等量执行 `Create*`、`AddSpecialEffect*`、`Location/Rect`、`Condition/Filter`、`TriggerAddAction`、`TriggerRegister*`、`DialogAddButton`、`MultiboardGetItem/ReleaseItem` 等句柄分配、注册、获取或释放操作。
+- “获取后立即释放”仍会使句柄分配序列不同，不能视为安全。本地双开可能直接报句柄不对等；线上未报错也不能反推安全。
+- 需要每玩家显示不同的 multiboard 内容时，所有客户端必须以相同顺序执行 `MultiboardGetItem` 和 `MultiboardReleaseItem`，只把 `MultiboardSetItemValue` 放在 `p == GetLocalPlayer()` 分支内。调用方也不得在进入该函数前按本地玩家提前返回。
+- DzFrame/UI 的整数 frame ID 与经典 JASS handle 分开分类；本地创建 DzFrame 仍按本 skill 的 UI 生命周期和同步边界规则审查，但不因 frame ID 本身自动判为经典句柄 OOS。
+- 审查本地回调时必须继续追踪 helper；helper 内隐藏句柄创建与在回调正文直接创建具有同等风险。
+
 ## Simple UI 显隐注意事项
 
 - 对 `uiImage.createSimple` / `uiText.createSimple` / `uiBtn.createSimple` 创建的控件，禁止直接调用 `.show(true/false)` 作为显隐手段。

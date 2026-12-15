@@ -1,6 +1,6 @@
 ---
 name: zinc-ui-async-separation
-description: 在 War3Lib 编写或审查 Zinc UI 的本地事件、同步消息、句柄对等、帧绑定或存档展示时使用。
+description: 在 War3Lib、Xlimon、LH 等 Zinc 项目编写或审查 Zinc UI 的本地事件、同步消息、句柄对等、帧绑定或存档展示时使用。
 ---
 
 # zinc-ui-async-separation

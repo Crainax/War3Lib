@@ -54,9 +54,17 @@ FAIL: 对 `createSimple` 组件直接 `.show()`；或 `uiBtn.createSimple` 只�
 PASS: 加载时解码一次、交互时使用数组和增量汇总、保存时编码一次；刷新只处理当前页并复用公共状态。
 FAIL: `refreshCard()` 逐卡调用会完整 `NormalizeConfig()` 的 getter，或每次点击反复拆解、重建同一存档字符串。
 
+13. `onDataSync` 不立即改写会被独立事件消费的同步状态
+PASS: 接收端只校验并捕获 player/payload/快照，显式延迟 `0.10s` 后重新校验对象与请求 token，再设置明确的最终值。
+FAIL: 收包后立即翻转或改写状态，而 timer、伤害、结算、施法、单位/物品创建等独立流程会读取该状态并改变控制流、坐标、奖励或世界对象。
+
+14. 本地路径不产生经典 JASS 句柄不对等
+PASS: `Create/Get/Register/Release/Destroy` 经典句柄操作全端等量执行，仅 handle-free 的文字、贴图、位置、显隐 setter 本地化；multiboarditem 按“全端 Get/Release，本地 SetValue”处理。
+FAIL: 在 `GetLocalPlayer()`、`on*/sp*`、`onAsync*` 或其 helper 内仅本地执行 `MultiboardGetItem/ReleaseItem`、`CreateTimer/Trigger/Group`、`Condition/Filter`、`TriggerRegister*`、`AddSpecialEffect*` 等；即使立即释放也仍为 FAIL。
+
 ## 快速判定
 
-- 全部 12 项 `PASS`：允许合并。
+- 全部 14 项 `PASS`：允许合并。
 - 任意 1 项 `FAIL`：先修复再提审。
 - 若无法判定：默认按 `FAIL` 处理并补充注释说明边界。
 
