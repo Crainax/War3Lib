@@ -1,11 +1,13 @@
 ---
 name: xlimon-tooltip
-description: Xlimon 工程内 `tooltip.create()` / `Tooltip` 库的用法与约定（JASS/Zinc UI Tooltip）。用于新增/改造 UI 提示：`layoutTitleDesc`/`layoutFlexible`/`addText`/`addIconLeft`，默认固定位置 `setAbsPoint(ANCHOR_BOTTOMRIGHT, 0.786, 0.1675)`，显示/隐藏配套 `tooltipStack.pushOrigin()` / `tooltipStack.clear()`，以及多 tooltip 场景下“第 2 个锚在第 1 个左边（后续继续向左链）”的布局规则。
+description: 仅在维护或迁移仍直接使用 tooltip.create() 或 tooltipStack 的旧版 UI 时参考。新建或改造 TooltipHub 提示使用当前仓库的 war3lib-tooltip 或 Xlimon 的 xlimon-tooltip。
 ---
 
 # Xlimon Tooltip.create 约定
 
-## 结论优先（默认行为）
+## 仅适用于已确认使用旧接口的分支
+
+先核对目标分支实际接口。当前 War3Lib 使用同仓的 `war3lib-tooltip`。Xlimon 新接口按地图当前检出的 `xlimon-tooltip` 执行。
 
 - 优先用 `tooltip.create()`（来自 `dependency/Jass/ui/tooltip/Tooltip.j`）。
 - **单个 tooltip**：默认固定在右下角：`.setAbsPoint(ANCHOR_BOTTOMRIGHT, 0.786, 0.1675)`。

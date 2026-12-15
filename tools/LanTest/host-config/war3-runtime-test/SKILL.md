@@ -1,6 +1,6 @@
 ---
 name: war3-runtime-test
-description: Warcraft III 游戏内单测、后台 LAN 与 OOS 验证，以及 UI 外观任务的实机截图、看图调整和复验。普通业务走日志断言；仅编译任务无需启动游戏。
+description: LuaLib 实机用例创建与启动器收录、Warcraft III 游戏内单测、后台 LAN 与 OOS 验证，以及 UI 外观任务的实机截图、看图调整和复验。普通业务走日志断言；仅编译任务无需启动游戏。
 ---
 
 # Warcraft runtime tests
@@ -13,7 +13,11 @@ Read `D:/War3/tools/LanTest/README.md` for the actual validated status and param
 - Tests need an automatic entry, nonzero assertions and a unique completion marker in each client log. Confirm BJDebugMsg/Trace actually reaches that engine's log. A marker without exercised assertions is insufficient. A smoke observation is labelled SMOKE, never PASS.
 - Host `desync detected` fails the run even without a disconnect. Client exits, missing logs/markers, runtime errors and deadlines fail. Preserve original host/client evidence and report coverage; starting/loading is not proof of successful tests.
 - Cleanup is automatic in the launcher finally block. The manifest records each client PID and CIM creation ticks. Pool sessions use `pool/Stop-PoolTest.ps1`; legacy sessions use `Stop-LanTest.ps1`. Both delegate game termination to Codex-War3-StopTest and stop only the owned host. Confirm cleanup.json and process exit. Never kill by wildcard/name or terminate an unrelated session.
-- YDWE component-internal `-auto` is the only native input exception. No desktop capture/activation, SendKeys, pyautogui or Python/war3auto fallback. Manual launch leaves the game running; automated launch cleans up on success/failure. Installed task does not require an open admin terminal. Only task installation/updates require administrator input.
+- Unattended tests use YDWE internal `-auto` only. No desktop fallback, SendKeys, pyautogui or Python/war3auto. For a separate interactive check, explain the target window, actions, scope and need, then wait for explicit user approval under the global rules. Manual launch leaves the game running; automated launch cleans up on success/failure. Installed task does not require an open admin terminal. Only task installation/updates require administrator input.
+
+## LuaLib 新增实机用例
+
+在 LuaLib 的 `tests/runtime/<模块路径>/*_test.lua` 创建用例，首行写 `-- 用例：中文介绍`，用中文说明进图能观察或验证什么。启动器递归扫描此目录，宿主用例放在 `tests/unit`。沿用同目录用例的入口和完成标记约定，用 `py -X utf8 tools/gui.py --catalog` 确认新路径和中文介绍都已收录，并运行 `py -X utf8 tools/check.py`。
 
 ## UI 实机视觉验收
 
@@ -39,6 +43,6 @@ Read `D:/War3/tools/LanTest/README.md` for the actual validated status and param
 - The installed A/B paths, registry roots and ports are fixed. Do not rebuild, prepare or replace pool binaries while occupied. Pass ProjectPath when the map needs project CloudScripts: each session receives a physical snapshot and a fresh copy of that project's local INI baseline. Test writes never propagate back to the human game or checkout. Cross-session persistence must use deliberate fixtures, not whichever pool happened to be free. Omitting ProjectPath uses an empty cloud entry and copies the current local INI baseline.
 - On 2026-11-16, two simultaneous two-client rooms passed automatic joining, per-client assertions, private Save files, and independent cleanup. A cleanup left B advancing, and a foreign OwnerId was refused. Evidence is linked from the pool README. No simultaneous human game was present; do not describe that coexistence as validated. Preserve manual/unknown games, honor queue deferral, and never expand cleanup beyond owned identities.
 - The default-entry three-task acceptance also passed: two tasks selected A/B, the third waited then reused A after cleanup while B continued. All six clients completed assertions and ownership cleanup; the Windows PowerShell bridge and unchanged human configuration hashes were verified. Use the result/timeline linked in the pool README, not process startup, as evidence.
-- Pool cleanup uses `pool/Stop-PoolTest.ps1` with the matching OwnerId and the existing scheduled task. Inspect each session's result.json and cleanup.json. Native input remains limited to YDWE internal `-auto`; the pool grants no desktop-control exception.
+- Pool cleanup uses `pool/Stop-PoolTest.ps1` with the matching OwnerId and the existing scheduled task. Inspect each session's result.json and cleanup.json. The pool grants no desktop permission. Keep unattended input limited to YDWE internal `-auto`.
 
 Read result.json logs for the final project log paths. Pool sessions monitor private client logs until owned cleanup, then publish them under the normal game project log directory. Failed runs include host diagnostics under LanTest故障/<session>. Preserve the private originals when publication or cleanup fails.
