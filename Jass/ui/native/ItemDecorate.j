@@ -13,6 +13,22 @@
 library ItemDecorate requires ItemBtns,HashTable {
 
 
+    // 同步初始化时登记，通知仅供本地可见层刷新；回调不创建同步句柄。
+    private trigger decorChanged = null;
+    public function RegisterItemDecorateRefresh(code listener) {
+        if (decorChanged == null) { decorChanged = CreateTrigger(); }
+        TriggerAddCondition(decorChanged, Condition(listener));
+    }
+
+    // 同一解析顺序供常驻槽和扩展槽共用，实例流光优先。
+    public function GetItemDecorateGrow(item it) -> growdata {
+        integer id;
+        if (it == null) { return 0; }
+        id = LoadInteger(HASH_ITEM, GetHandleId(it), HASH_KEY_ITEM_GLOW);
+        if (id == 0) { id = LoadInteger(HASH_TYPEID, GetItemTypeId(it), KEY_ITEM_TYPE_GROW); }
+        return id;
+    }
+
     // 将装饰应用到指定槽位
     private function ApplyItemDecorToSlot (integer pos, item it) {
         integer id; string iconPath; integer gdId; growdata gd;
@@ -25,10 +41,7 @@ library ItemDecorate requires ItemBtns,HashTable {
             } else {
                 itemBtns.icons[pos].setTexture(UI_STRING_PATH_BLANK).show(false);
             }
-            gdId = LoadInteger(HASH_ITEM, id, HASH_KEY_ITEM_GLOW);
-            if (gdId == 0) {
-                gdId = LoadInteger(HASH_TYPEID, GetItemTypeId(it), KEY_ITEM_TYPE_GROW);
-            }
+            gdId = GetItemDecorateGrow(it);
             if (gdId != 0) {
                 gd = gdId;
                 itemBtns.icons[pos].grow(gd);
@@ -64,6 +77,7 @@ library ItemDecorate requires ItemBtns,HashTable {
             }
         }
         cur = null; sel = null;
+        if (decorChanged != null) { TriggerEvaluate(decorChanged); }
     }
 
     // 将装饰流光数据存入 HASH_ITEM（0 表示无流光）
@@ -88,6 +102,7 @@ library ItemDecorate requires ItemBtns,HashTable {
             }
         }
         cur = null; sel = null;
+        if (decorChanged != null) { TriggerEvaluate(decorChanged); }
     }
 
     // 设置物品类型默认流光，物品实例流光优先于类型默认值。
@@ -111,6 +126,7 @@ library ItemDecorate requires ItemBtns,HashTable {
             }
         }
         cur = null; sel = null;
+        if (decorChanged != null) { TriggerEvaluate(decorChanged); }
     }
 
     // 将一个物品的装饰数据转移到另一个物品上
@@ -149,6 +165,7 @@ library ItemDecorate requires ItemBtns,HashTable {
             }
         }
         cur = null; sel = null;
+        if (decorChanged != null) { TriggerEvaluate(decorChanged); }
     }
 
     function onInit ()  {

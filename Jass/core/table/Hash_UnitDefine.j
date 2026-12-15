@@ -398,4 +398,6 @@
 #define SOLE_I40A_KILL_ATTR 453919354 // 杀敌属性唯一效果
 #define SOLE_I40C_KILL_ATTR 453919355 // 杀敌属性唯一效果
 #define KEY_UNIT_SJS_FINAL_TOTAL 237960570 // [异度] 圣晶石终伤加法合计，独立倍乘来源
+#define KEY_UNIT_TRANSPORT_REVISION 237960571 // 托管物品栏注册及换位版本
+#define KEY_UNIT_TRANSPORT_DEPTH 237960572 // 程序整理的嵌套抑制深度
 #endif
