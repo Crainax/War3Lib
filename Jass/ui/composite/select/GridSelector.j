@@ -305,7 +305,7 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
             if (revision != before) {return;}
             offset = value;
             draw(false);
-            if (revision == before && !bar.isAnimating() && !bar.isDragging()) {resumeHover();}
+            if (!bar.isAnimating() && !bar.isDragging()) {resumeHover();}
         }
 
         // 自适应重排时收紧窗口边界并保留已拖动的位置。

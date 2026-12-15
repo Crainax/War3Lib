@@ -45,7 +45,7 @@ library UTAdaptiveFrame requires AdaptiveFrame, FrameInset, FrameButton, FramePr
     // 记录末次通知内读到的状态，避免步进结束后再停表掩盖顺序错误。
     private function observeScroll(integer id) {
         frameScrollbar bar = id;
-        stoppedAtTarget = !bar.isAnimating() && bar.velocity == 0 && bar.value == bar.targetValue && bar.ratio == bar.targetRatio;
+        stoppedAtTarget = !bar.isAnimating() && bar.velocity == 0 && bar.value == bar.targetValue && bar.ratio == bar.getTargetRatio();
     }
 
     // 横轨从 0.1 起，滑块半宽 0.01875，可移动 0.1125。
@@ -54,12 +54,13 @@ library UTAdaptiveFrame requires AdaptiveFrame, FrameInset, FrameButton, FramePr
         real previous;
         real speed;
         boolean advances = true;
+        boolean bounded = true;
         stoppedAtTarget = false;
         horizontal.changed = uiEvent.observeScroll;
         horizontal.testPress(0.22);
         assert.Boolean(horizontal.smooth && horizontal.isAnimating() && !horizontal.isDragging() && horizontal.value == 0,
             "[scroll] smooth rail press defers movement without dragging");
-        assert.Real(horizontal.targetRatio,0.9,"[scroll] rail aims at thumb center");
+        assert.Real(horizontal.getTargetRatio(),0.9,"[scroll] rail aims at thumb center");
         while (horizontal.isAnimating() && steps < 64) {
             previous = horizontal.value;
             horizontal.testStep();
@@ -77,7 +78,7 @@ library UTAdaptiveFrame requires AdaptiveFrame, FrameInset, FrameButton, FramePr
         horizontal.setRange(0,0.8).setLength(0.15);
         assert.Boolean(horizontal.isAnimating() && speed < 0 && horizontal.velocity == speed && horizontal.value == 0.8,
             "[scroll] range and length retain valid animation");
-        assert.Real(horizontal.targetRatio,0.125,"[scroll] range recomputes target ratio");
+        assert.Real(horizontal.getTargetRatio(),0.125,"[scroll] range recomputes target ratio");
         horizontal.testPress(0.1 + 0.01875 + 0.1125*horizontal.ratio);
         assert.Boolean(horizontal.isDragging() && !horizontal.isAnimating() && horizontal.velocity == 0 && horizontal.targetValue == horizontal.value,
             "[scroll] grab cancels animation in place");
@@ -90,6 +91,40 @@ library UTAdaptiveFrame requires AdaptiveFrame, FrameInset, FrameButton, FramePr
         horizontal.setThumbRatio(0.25).scrollTo(0).setSmooth(false,0);
         assert.Boolean(!horizontal.isAnimating() && horizontal.targetValue == horizontal.value,"[scroll] disabling smooth stops in place");
         horizontal.setSmooth(true,0.11);
+
+        // 接近上界时小幅反向，逐步核对显示值和滑块比例。
+        horizontal.setValue(0).scrollTo(1);
+        for (0 <= steps < 8) { horizontal.testStep(); }
+        assert.Boolean(horizontal.value > 0.75 && horizontal.velocity > 2,"[scroll] approaching upper bound at speed");
+        horizontal.scrollTo(0.75);
+        steps = 0;
+        while (horizontal.isAnimating() && steps < 64) {
+            horizontal.testStep();
+            if (horizontal.value < 0 || horizontal.value > 1 || horizontal.ratio < 0 || horizontal.ratio > 1) { bounded = false; }
+            steps += 1;
+        }
+        assert.Boolean(bounded && steps > 1 && !horizontal.isAnimating() && horizontal.value == 0.75 && horizontal.velocity == 0,
+            "[scroll] short reversal stays in range and settles");
+
+        // 高速折返，首步保留距离。临时延长响应时间，构造单精度下位置不变的一帧。
+        horizontal.setValue(0).scrollTo(1);
+        for (0 <= steps < 4) { horizontal.testStep(); }
+        speed = horizontal.velocity;
+        horizontal.scrollTo(0);
+        horizontal.testStep();
+        assert.Boolean(speed > 5 && horizontal.value > 0.3 && horizontal.isAnimating(),"[scroll] fast reversal does not snap to zero");
+        previous = horizontal.value;
+        horizontal.setSmooth(true,10000000.0);
+        horizontal.testStep();
+        horizontal.setSmooth(true,0.11);
+        assert.Boolean(horizontal.value == previous && horizontal.isAnimating(),"[scroll] stationary step far from target keeps moving");
+        steps = 0;
+        while (horizontal.isAnimating() && steps < 64) {
+            horizontal.testStep();
+            steps += 1;
+        }
+        assert.Boolean(steps > 1 && !horizontal.isAnimating() && horizontal.value == 0 && horizontal.velocity == 0,
+            "[scroll] long reversal settles at zero over multiple steps");
     }
 
     // 构建交互示例并验证两种滑轨模式。

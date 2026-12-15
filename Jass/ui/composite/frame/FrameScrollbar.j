@@ -33,7 +33,6 @@ library FrameScrollbar requires FrameCoordinates, FrameTheme, UIImage, UIButton,
         boolean smooth;               // 空白滑轨与相对滚动是否平滑
         real smoothTime;              // 临界阻尼响应时间，单位秒
         real targetValue;             // 连续滚动累加的目标值
-        real targetRatio;             // 目标值在当前范围内的比例
         real velocity;                // 当前动画速度
         private boolean animating;    // 是否在动画链中
         private thistype animPrev;    // 前一个活动节点
@@ -64,7 +63,7 @@ library FrameScrollbar requires FrameCoordinates, FrameTheme, UIImage, UIButton,
                 animPrev = 0; animNext = 0; animating = false;
                 if (animFirst == 0) { ticker.unreg(); }
             }
-            velocity = 0; targetValue = value; targetRatio = ratio;
+            velocity = 0; targetValue = value;
             return this;
         }
 
@@ -92,6 +91,9 @@ library FrameScrollbar requires FrameCoordinates, FrameTheme, UIImage, UIButton,
             return (v-minimum)/(maximum-minimum);
         }
 
+        // 按当前范围换算目标比例。
+        method getTargetRatio() -> real { return this.ratioOf(targetValue); }
+
         // 只按当前显示比例定位，重排尺寸时保留动画目标。
         private method placeThumb() {
             if (vertical) { thumb.exRePoint(ANCHOR_TOP,rail.ui,ANCHOR_TOP,0,-travel * ratio); }
@@ -104,7 +106,7 @@ library FrameScrollbar requires FrameCoordinates, FrameTheme, UIImage, UIButton,
             real r = this.ratioOf(v);
             if (!notify && ratio == r) { return this; }
             value = v; ratio = r;
-            if (!animating) { targetValue = v; targetRatio = r; }
+            if (!animating) { targetValue = v; }
             this.placeThumb();
             if (notify && changed != 0) { changed.evaluate(this); }
             return this;
@@ -127,7 +129,6 @@ library FrameScrollbar requires FrameCoordinates, FrameTheme, UIImage, UIButton,
             v = RLimit(value,minimum,maximum);
             targetValue = RLimit(targetValue,minimum,maximum);
             if (v == targetValue) { this.stopAnimation(); }
-            else { targetRatio = this.ratioOf(targetValue); }
             return this.display(v);
         }
 
@@ -135,7 +136,7 @@ library FrameScrollbar requires FrameCoordinates, FrameTheme, UIImage, UIButton,
         method scrollTo(real v) -> thistype {
             v = RLimit(v,minimum,maximum);
             if (!smooth || travel <= 0 || v == value || !DzFrameIsVisible(root.ui)) { return this.setValue(v); }
-            targetValue = v; targetRatio = this.ratioOf(v);
+            targetValue = v;
             if (!animating) {
                 animPrev = 0; animNext = animFirst;
                 if (animNext != 0) { animNext.animPrev = this; }
@@ -151,16 +152,20 @@ library FrameScrollbar requires FrameCoordinates, FrameTheme, UIImage, UIButton,
         // 从目标值累加，保留尚未显示的滚轮步数。
         method scrollBy(real delta) -> thistype { return this.scrollTo(targetValue+delta); }
 
-        // 单精度不再前进时直接归位。setValue 先接住终点，再摘链并通知。
+        // 触壁时清除向外的速度，单精度停滞仅在接近目标时归位。
         private method step() {
             real nextVal;
             real span = maximum-minimum;
             if (this.isDragging() || !DzFrameIsVisible(root.ui)) { this.stopAnimation(); return; }
             uiSmooth.dampStep(value,targetValue,velocity,smoothTime,0.02);
-            nextVal = uiSmooth.dampValue;
+            nextVal = RLimit(uiSmooth.dampValue, minimum, maximum);
             velocity = uiSmooth.dampVelocity;
-            if (nextVal == value || (RAbsBJ(targetValue-nextVal) <= RMaxBJ(0.000001,span*0.0001) &&
-                RAbsBJ(velocity) <= RMaxBJ(0.00001,span*0.001))) {
+            if ((nextVal == minimum && velocity < 0) || (nextVal == maximum && velocity > 0)) {
+                velocity = 0;
+            }
+            if ((nextVal == value && RAbsBJ(targetValue - nextVal) <= RMaxBJ(0.001, span * 0.01)) ||
+                (RAbsBJ(targetValue - nextVal) <= RMaxBJ(0.000001, span * 0.0001) &&
+                 RAbsBJ(velocity) <= RMaxBJ(0.00001, span * 0.001))) {
                 this.setValue(targetValue);
             } else { this.display(nextVal); }
         }
@@ -207,7 +212,7 @@ library FrameScrollbar requires FrameCoordinates, FrameTheme, UIImage, UIButton,
             if (pos < first || pos > first + length*thumbRatio) {
                 r = RLimit((pos-length*thumbRatio*0.5)/travel,0,1);
                 if (smooth) {
-                    if (dragging == this) { dragging = 0; }
+                    dragging = 0;
                     this.scrollToRatio(r);
                 } else {
                     dragging = this; startMouse = mouse; startRatio = r;
@@ -244,16 +249,13 @@ library FrameScrollbar requires FrameCoordinates, FrameTheme, UIImage, UIButton,
             thumb = uiImage.create(root.ui).setTexture(FrameTexture("thumb"));
             hit = uiBtn.createBlank(root.ui).setAllPoint(root.ui);
             uiHashTable(hit.ui).eventdata.bind(this);
-            hit.exLeftDown(function(integer frame) {
-                thistype bar = uiHashTable(frame).eventdata.get();
-                bar.press(bar.axis());
-            });
+            hit.exLeftDown(uiEvent.ScrollbarPress);
             vertical = upright;
             thumbRatio = 0.25;
             minimum = 0; maximum = 1;
             value = 0; ratio = 0;
             smooth = true; smoothTime = 0.11;
-            targetValue = 0; targetRatio = 0; velocity = 0;
+            targetValue = 0; velocity = 0;
             animating = false; animPrev = 0; animNext = 0;
             changed = 0;
             return this.setLength(amount);
@@ -290,6 +292,12 @@ library FrameScrollbar requires FrameCoordinates, FrameTheme, UIImage, UIButton,
             rail.destroy(); rail = 0;
             root.destroy(); root = 0;
         }
+    }
+
+    // 滑轨按下回调，由固定命中区找回滚动条实例。
+    private function ScrollbarPress(integer frame) {
+        frameScrollbar bar = uiHashTable(frame).eventdata.get();
+        bar.press(bar.axis());
     }
 }
 //! endzinc
