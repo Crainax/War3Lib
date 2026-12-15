@@ -17,11 +17,11 @@ library UISmoothAnim {
             return nextValue;
         }
         // 从起始缩放按经过秒数计算按下或释放的视觉缩放。
-        static method press(real start, boolean down, real elapsed) -> real {
+        static method pressTo(real start, boolean down, real elapsed, real target) -> real {
             real t;
             if (down) {
                 t = 1.0 - RMinBJ(1.0, elapsed / 0.07);
-                return 0.92 + (start - 0.92) * t * t;
+                return target + (start - target) * t * t;
             }
             t = RMinBJ(1.0, elapsed / 0.15) - 1.0;
             return 1.0 + (1.0 - start) * t * t * (2.70158 * t + 1.70158);

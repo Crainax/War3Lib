@@ -5,6 +5,7 @@
 library UIButtonPressFx requires UISmoothAnim, UIAnimTimer, Hardware {
     // 多片皮肤只在状态切换时重绘；回调只允许更新本地视觉帧。
     public type pressSkinEvent extends function(integer, string);
+    public type pressScaleEvent extends function(integer, real); // 本地复合控件缩放回调，参数为所属实例和当前倍率
 
     // 仅负责分配数字编号；活动链自行校验后才把编号交回 Zinc 分配器。
     private struct pressFxId {}
@@ -27,6 +28,9 @@ library UIButtonPressFx requires UISmoothAnim, UIAnimTimer, Hardware {
         private boolean enabled;
         private pressSkinEvent paint;
         private integer owner;
+        private pressScaleEvent scaler; // 可选的多帧缩放回调
+        private integer scaleOwner; // 缩放回调所属实例，独立于绘制回调
+        private real pressTarget; // 按下时的目标倍率，默认 0.92
         private string skin;
         private string lastSkin;
         real weight;
@@ -37,6 +41,7 @@ library UIButtonPressFx requires UISmoothAnim, UIAnimTimer, Hardware {
             this.hit = hit; this.face = face; this.hoverScale = hoverScale; this.skin = skin;
             this.hasPressed = hasPressed; linked = true; enabled = true;
             paint = 0; owner = 0; follower = 0;
+            scaler = 0; scaleOwner = 0; pressTarget = 0.92;
             weight = 0; scale = 1; pressScale = 1; from = 1; elapsed = 0.15; down = false;
             lastSkin = "idle"; prev = 0; next = first;
             if (first != 0) {first.prev = this;}
@@ -62,10 +67,21 @@ library UIButtonPressFx requires UISmoothAnim, UIAnimTimer, Hardware {
             follower = frame;
             if (frame != 0) {DzFrameSetScale(frame, scale);}
         }
+        // 独立于 painter，复合控件可以只借用缩放或使用不同的绘制对象。
+        method setScaler(integer owner, pressScaleEvent scaler) {
+            scaleOwner = owner;
+            this.scaler = scaler;
+            if (scaler != 0) {scaler.evaluate(owner, scale);}
+        }
+        // 本地设置按下目标倍率，释放时仍回弹至原尺寸。
+        method setPressScale(real target) {
+            pressTarget = target;
+        }
         private method applyScale(real k) {
             if (face != 0) {DzFrameSetScale(face, k);}
             if (follower != 0) {DzFrameSetScale(follower, k);}
             scale = k;
+            if (scaler != 0) {scaler.evaluate(scaleOwner, k);}
         }
         // 禁用或隐藏后立即清除按压、悬停以及过渡中的外观。
         method reset() {
@@ -97,7 +113,7 @@ library UIButtonPressFx requires UISmoothAnim, UIAnimTimer, Hardware {
             } else {press(false);}
             weight = uiSmooth.follow(weight, target, 0.02);
             elapsed = RMinBJ(0.15, elapsed + 0.02);
-            pressScale = uiSmooth.press(from, down, elapsed);
+            pressScale = uiSmooth.pressTo(from, down, elapsed, pressTarget);
             k = pressScale * (1.0 + (hoverScale - 1.0) * weight);
             if (k != scale) {applyScale(k);}
             if (lastSkin != state) {applySkin(state);}
@@ -125,6 +141,7 @@ library UIButtonPressFx requires UISmoothAnim, UIAnimTimer, Hardware {
             if (first == 0) {ticker.unreg();}
             prev = 0; next = 0; hit = 0; face = 0; follower = 0;
             skin = null; lastSkin = null; paint = 0; owner = 0;
+            scaler = 0; scaleOwner = 0; pressTarget = 0.92;
             id.destroy();
         }
         // 每周期仅读一次本地焦点。
