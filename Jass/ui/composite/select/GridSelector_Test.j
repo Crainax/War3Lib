@@ -4,6 +4,7 @@
 #include "Crainax/ui/constants/GrowConstants.j"
 
 //! zinc
+// 双端验证网格虚拟槽、滚动和停稳悬停，核对选择回包与视图资源回收。
 library UTGridSelector requires GridSelector {
     private selectData fixture;
     private gridSelector view;
@@ -26,6 +27,8 @@ library UTGridSelector requires GridSelector {
     private integer leaves = 0;
     private integer restEnters = 0;
     private integer gapEnters = 0;
+    private integer railEnters = 0; // 滑轨滚动期间及停稳后的悬停次数
+    private integer railPos = 0;    // 滑轨停稳后命中的条目序号
     private integer titleLeaves = 0;
     private integer titleOwner = 0;
     private tooltipV2 titleTip;
@@ -106,6 +109,10 @@ library UTGridSelector requires GridSelector {
             if (GetSelectPosAsync() == 1) {CallbackSelectContent(I2S(growdata[GIF_ICON_FLASH]));}
         });
         fixture.registerEnter(function() {
+            if (phase >= 47 && phase <= 53 && GetSelectDataAsync() == fixture) {
+                railEnters += 1;
+                railPos = GetSelectPosAsync();
+            }
             if (phase >= 38 && phase < 44) {gapEnters += 1;}
             if (phase >= 7 && phase < 24 && GetSelectDataAsync() == fixture) {
                 if (GetSelectPosAsync() == 19 && phase >= 18) {restEnters += 1;}
@@ -358,6 +365,45 @@ library UTGridSelector requires GridSelector {
         fixture = 0;
     }
 
+    // 空轨指向第三行偏移，滚轮在移动途中再追加一行，固定指针应从第 1 项移到第 25 项。
+    private function startRailScroll() {
+        frameScrollbar bar = view.testBar();
+        real center = -frameCoordinates.centerCoordinate(bar.getRoot().ui, false);
+        real travel = 0.192 * (1.0 - bar.thumbRatio);
+        real previous;
+        real speed;
+        integer i;
+        boolean advances = true;
+        view.testRestPointer(frameCoordinates.centerCoordinate(view.testHit(1), true), frameCoordinates.centerCoordinate(view.testHit(1), false));
+        bar.testPress(center + (0.174 / 0.380 - 0.5) * travel);
+        check(bar.isAnimating() && !bar.isDragging() && view.testOffset() == 0 && RAbsBJ(view.testTarget() - 0.174) < 0.00001,
+            "空白滑轨首帧只设目标，不跳转或抓取");
+        for (0 <= i < 3) {
+            previous = view.testOffset();
+            view.testStep();
+            if (view.testOffset() <= previous || view.testOffset() >= view.testTarget() || view.testOffset() != bar.value) {advances = false;}
+            hoverIcon(13);
+        }
+        check(advances && railEnters == 0 && bar.isAnimating(), "滑轨逐步推进并同步滑块，移动中不触发悬停");
+        previous = view.testOffset();
+        speed = view.testVelocity();
+        view.testWheel(-120, frameCoordinates.centerCoordinate(view.testViewport(), true), frameCoordinates.centerCoordinate(view.testViewport(), false));
+        check(bar.isAnimating() && view.testOffset() == previous && speed > 0 && view.testVelocity() == speed &&
+            RAbsBJ(view.testTarget() - 0.232) < 0.00001, "滚轮接管滑轨目标，显示值和速度连续");
+        ClearTextMessages();
+        Trace("[GRID_RAIL_READY]");
+    }
+
+    // 由真实时钟推进至终点，再发起反向滚动，随后销毁视图并由 checkRelease 核对时钟基线。
+    private function finishRailScroll() {
+        frameScrollbar bar = view.testBar();
+        check(!bar.isAnimating() && view.testOffset() == view.testTarget() && bar.velocity == 0 &&
+            RAbsBJ(view.testOffset() - 0.232) < 0.00001, "滑轨接管后精确停稳且速度归零");
+        check(railEnters == 1 && railPos == 25, "滑轨停稳仅补发一次第 25 项悬停");
+        bar.testPress(-frameCoordinates.centerCoordinate(bar.getRoot().ui, false) - 0.09);
+        check(bar.isAnimating() && !bar.isDragging(), "销毁前滑轨处于反向动画中");
+    }
+
     // 路由边界只影响本地 UI，重复调用不接管已有视图。
     private function checkRoute(integer count) {
         selectData sample = selectData.create(Player(0), count);
@@ -460,10 +506,16 @@ library UTGridSelector requires GridSelector {
             check(!fixture.hasLocalView() && !fixture.localPreferSideTip && fixture.getLocalViewFrame() == 0, "主动销毁解除绑定");
             fixture.destroy();
         }
-        else if (phase == 46) {checkRelease(); checkFailRoute();}
-        else if (phase == 47) {checkRoute(12);}
-        else if (phase == 48) {checkRoute(13);}
-        else if (phase == 52) {
+        else if (phase == 46) {checkRelease(); openGrid(60);}
+        else if (phase == 47 && view.isExist()) {startRailScroll();}
+        else if (phase == 53) {
+            if (view.isExist()) {finishRailScroll();}
+            fixture.destroy();
+        }
+        else if (phase == 54) {checkRelease(); checkFailRoute();}
+        else if (phase == 55) {checkRoute(12);}
+        else if (phase == 56) {checkRoute(13);}
+        else if (phase == 60) {
             PauseTimer(GetExpiredTimer());
             DestroyTimer(GetExpiredTimer());
             check(failureReplies == 1, "Z 只接受 owner 的失败通知");

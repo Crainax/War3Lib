@@ -8,9 +8,10 @@
 //! zinc
 // 纯本地视图。仅 selectData 的 owner 建帧，视图借用数据，数据销毁时一并释放视图。
 // 虚拟池按条目数和可见行数取小值，默认最多 5 行 × 6 列，共 30 槽，滚动只换映射。
+// 滚动条统一处理滚轮、轨道点击和拖动，网格只按显示值更新映射。
 // 悬停和附属面板仅更新本地 UI。选择、关闭、三个动作和创建失败沿用 Select 的 D/C/F/G/H/Z 协议。
 // 与 LuaLib selector/grid/config.lua 同一套逻辑尺寸，横向缩放只交给 UIExtendResize。
-library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollbar, FrameCoordinates, UISliceButton, Icon, UIButtonPressFx, UISmoothAnim, UIAnimTimer, TooltipHub, SyncBus, Music, UIExtendResize, UIExtendEvent, UIHashTable, Hardware {
+library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollbar, FrameCoordinates, UISliceButton, Icon, UIButtonPressFx, TooltipHub, SyncBus, Music, UIExtendResize, UIExtendEvent, UIHashTable, Hardware {
     private constant integer GRID_ITEMS_PER_ROW = 6;   // 每行最多显示的选项数
     private constant real GRID_MAX_VISIBLE_ROWS = 3.5; // 视口行数上限，末行露出半个图标
     private constant integer GRID_MIN_COMPACT_COLS = 3; // 紧凑窗口的最小列宽按此列数计算
@@ -104,7 +105,6 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
 
     public struct gridSelector {
         private static thistype first = 0;           // 本地活动视图链首
-        private static uianim ticker;                // 所有网格共用的滚动时钟
         private static uiImage sharedPanelLayer = 0; // 跨轮保留的网格底层，先于独立面板创建
         private thistype prev;            // 上一个活动视图
         private thistype next;            // 下一个活动视图
@@ -127,8 +127,6 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
         private real viewHeight;          // 视口裁剪高度
         private real maximum;             // 可滚动距离上限
         private real offset;              // 当前滚动偏移
-        private real target;              // 滚轮目标偏移
-        private real velocity;            // 弹簧当前速度
         private uiSliceButton toggle;     // 附属面板开关及锚点
         private uiSliceButton action1;    // 底栏动作 F
         private uiSliceButton action2;    // 底栏动作 G
@@ -188,7 +186,7 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
             }
             if (slot.index <= 0 || slot.index > sd.count || !inside(x, y)) {return;}
             if (eventId == FRAME_MOUSE_ENTER) {
-                if (offset == target && velocity == 0) {enterSlot(slot);}
+                if (!bar.isAnimating() && !bar.isDragging()) {enterSlot(slot);}
             } else if (sd.trClick != null) {
                 syncBus.DzSyncDataEx("Select", "D," + I2S(sd) + "," + I2S(token) + "," + I2S(slot.index));
                 music[MUSIC_INDEX_BTN_CLICK].play();
@@ -253,25 +251,10 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
             }
         }
 
-        // 滑块输入直接接管当前位置。
-        method dragTo(real value) {
-            integer before = revision;
-            if (!this.isExist() || offset == value) {return;}
-            leave();
-            if (revision != before) {return;}
-            target = value; offset = value; velocity = 0;
-            draw(false);
-        }
-
-        // 视口外的滚轮不改变目标。连续滚轮以之前的目标为起点。
+        // 视口内的滚轮交给滚动条，连续输入从未到达的目标继续累加。
         private method wheel(integer delta, real x, real y) -> boolean {
-            real destination;
             if (maximum <= 0 || bar.isDragging() || !inside(x, y)) {return false;}
-            destination = RLimit(target - I2R(delta) / 120.0 * GRID_PITCH, 0, maximum);
-            if (target != destination) {
-                target = destination;
-                ticker.reg();
-            }
+            bar.scrollBy(-I2R(delta) / 120.0 * GRID_PITCH);
             return true;
         }
 
@@ -313,25 +296,16 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
             }
         }
 
-        // 异步 20ms 动画时钟，游戏暂停时仍由渲染回调推进。
-        private method step() {
-            integer before = revision;
-            real previous = offset;
-            if (bar.isDragging()) {target = offset; velocity = 0; return;}
-            if (target == offset && velocity == 0) {return;}
+        // 滚动条已提交显示值。拖动和动画期间只重排，停稳后才恢复悬停。
+        method syncScroll(real value) {
+            integer before;
+            if (!this.isExist() || offset == value) {return;}
+            before = revision;
             leave();
             if (revision != before) {return;}
-            uiSmooth.dampStep(offset, target, velocity, 0.11, 0.02);
-            offset = uiSmooth.dampValue; velocity = uiSmooth.dampVelocity;
-            // 大序号处单精度余量可能大于终止阈值，停在相邻浮点数时直接归位。
-            if (offset == previous || (RAbsBJ(target - offset) <= 0.000001 && RAbsBJ(velocity) <= 0.00001)) {
-                offset = target; velocity = 0;
-            }
-            bar.changed = 0;
-            bar.setValue(offset);
-            bar.changed = uiEvent.GridBarChanged;
+            offset = value;
             draw(false);
-            if (offset == target && velocity == 0) {resumeHover();}
+            if (revision == before && !bar.isAnimating() && !bar.isDragging()) {resumeHover();}
         }
 
         // 自适应重排时收紧窗口边界并保留已拖动的位置。
@@ -365,7 +339,7 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
             inset.setSize(inner, viewHeight + 2 * GRID_INSET_PAD);
             inset.getContentRoot().exReSize(viewWidth, viewHeight).exRePoint(ANCHOR_TOPLEFT, inset.getRoot().ui, ANCHOR_TOPLEFT, GRID_INSET_PAD, -GRID_INSET_PAD);
             maximum = RMaxBJ(0, rows * GRID_PITCH - GRID_ROW_GAP - viewHeight);
-            offset = RMinBJ(offset, maximum); target = offset; velocity = 0;
+            offset = RMinBJ(offset, maximum);
             bar.changed = 0;
             bar.setLength(viewHeight).setRange(0, maximum).setThumbRatio(viewHeight / (maximum + viewHeight));
             bar.setValue(offset).show(rows > GRID_MAX_VISIBLE_ROWS);
@@ -509,7 +483,7 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
             }
             this.sd = sd; token = sd.getSessionToken();
             revision += 1;
-            offset = 0; velocity = 0; target = 0; maximum = 0;
+            offset = 0; maximum = 0;
             openPanel = 0; entered = 0;
             panel = adaptiveFrame.create(parent, sd.title, 0.2, 0.12)
                 .setPoint(ANCHOR_CENTER, DzGetGameUI(), ANCHOR_CENTER, 0, 0.045).setDraggable(true);
@@ -543,7 +517,7 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
             return this;
         }
 
-        // 先退出输入和动画链，再平衡悬停、撤销借用并按从子到父的顺序释放。
+        // 先退出输入链，再平衡悬停、撤销借用并按从子到父的顺序释放。
         method onDestroy() {
             gridStrip strip;
             if (!this.isExist()) {return;}
@@ -551,7 +525,6 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
             if (prev != 0) {prev.next = next;} else {first = next;}
             if (next != 0) {next.prev = prev;}
             prev = 0; next = 0;
-            if (first == 0) {ticker.unreg();}
             leave();
             dismissPanel();
             if (panel != 0 && sd.localViewFrame == panel.getRoot().ui) {sd.clearLocalView();}
@@ -567,7 +540,7 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
             if (panel != 0) {panel.destroy(); panel = 0;}
         }
 
-        // 同步预建唯一时钟和硬件监听，只有滚轮动画期间需要步进。
+        // 同步注册视口重排和滚轮监听，动画由滚动条驱动。
         static method onInit() {
             hardware.regResizeEvent(function() {
                 thistype view = first;
@@ -580,30 +553,26 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
                     view = view.next;
                 }
             });
-            ticker = uianim.create(function() {
-                thistype view = first;
-                thistype after;
-                boolean moving = false;
-                while (view != 0) {
-                    after = view.next;
-                    view.step();
-                    if (view.isExist() && (view.target != view.offset || view.velocity != 0)) {moving = true;}
-                    view = after;
-                }
-                if (!moving) {ticker.unreg();}
-            });
         }
 
         #if CURRENT_BUILD_VERSION == VERSION_UNITTEST
         // 单测复用原事件处理和引擎帧，不注入系统输入。
         method testPanel() -> adaptiveFrame {return panel;}
+        // 读取裁剪视口。
         method testViewport() -> integer {return inset.getContentRoot().ui;}
+        // 借用当前滚动条。
         method testBar() -> frameScrollbar {return bar;}
+        // 读取当前池容量。
         method testSlotCount() -> integer {return slotCount;}
+        // 统计本地尚未释放的槽。
         static method testLiveSlots() -> integer {return gridSlot.live;}
+        // 读取网格显示偏移。
         method testOffset() -> real {return offset;}
-        method testTarget() -> real {return target;}
-        method testVelocity() -> real {return velocity;}
+        // 读取滚动条的累积目标。
+        method testTarget() -> real {return bar.targetValue;}
+        // 读取滚动条的瞬时速度。
+        method testVelocity() -> real {return bar.velocity;}
+        // 统计当前可见的渐变条。
         method testVeil() -> integer {
             gridStrip strip = strips;
             integer count = 0;
@@ -613,6 +582,7 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
             }
             return count;
         }
+        // 由当前映射查找固定命中帧。
         method testHit(integer pos) -> integer {
             gridSlot node = slots;
             while (node != 0) {
@@ -621,11 +591,17 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
             }
             return 0;
         }
+        // 模拟视口滚轮输入。
         method testWheel(integer delta, real x, real y) {wheel(delta, x, y);}
-        method testStep() {step();}
+        // 单步推进滚动条。
+        method testStep() {bar.testStep();}
+        // 指定下一次停稳时的指针位置。
         method testRestPointer(real x, real y) {testMouseX = x; testMouseY = y; useTestMouse = true;}
+        // 触发已映射槽的悬停入口。
         method testEnter(integer pos, real x, real y) {itemEvent(uiHashTable(testHit(pos)).eventdata.get2(), FRAME_MOUSE_ENTER, x, y);}
+        // 触发已映射槽的点击入口。
         method testClick(integer pos, real x, real y) {itemEvent(uiHashTable(testHit(pos)).eventdata.get2(), FRAME_MOUSE_DOWN, x, y);}
+        // 触发底栏操作。
         method testAction(integer index) {action(index);}
         #endif
     }
@@ -663,11 +639,11 @@ library GridSelector requires Selector, AdaptiveFrame, FrameInset, FrameScrollba
         gridSelector view = uiHashTable(panel.getRoot().ui).eventdata.get();
         view.action(4);
     }
-    // 滑块变化回调参数为组件实例。
+    // 滚动条通知传入组件实例，只读取已提交的显示值。
     private function GridBarChanged(integer id) {
         frameScrollbar bar = id;
         gridSelector view = uiHashTable(bar.root.ui).eventdata.get();
-        view.dragTo(bar.value);
+        view.syncScroll(bar.value);
     }
     // selectData 生命周期内释放借用的网格。
     private function GridRelease(integer frame) {

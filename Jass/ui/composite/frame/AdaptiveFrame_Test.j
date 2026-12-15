@@ -7,6 +7,7 @@
 //# dependency:resource/ui/frame/task-stripes.blp
 //# dependency:resource/ui/frame/title-daily.blp
 //# dependency:resource/ui/frame/title-daily-long.blp
+// 验证自适应控件的交互、重建与释放，滚动条同时覆盖平滑和即时两种输入模式。
 library UTAdaptiveFrame requires AdaptiveFrame, FrameInset, FrameButton, FrameProgress, FrameCheckbox, FrameTabButton, FrameEditBox, FrameScrollbar {
     private adaptiveFrame panel;
     private frameInset taskRow;
@@ -24,6 +25,7 @@ library UTAdaptiveFrame requires AdaptiveFrame, FrameInset, FrameButton, FramePr
     private frameEditBox edit;
     private frameScrollbar horizontal;
     private frameScrollbar vertical;
+    private boolean stoppedAtTarget; // 末次通知时已停稳且目标与显示一致
     private frameStateOutline border;
     private uiImage sample;
     private uiText page;
@@ -40,6 +42,57 @@ library UTAdaptiveFrame requires AdaptiveFrame, FrameInset, FrameButton, FramePr
     private function updateValues(integer source) {
         values.setText("横 " + I2S(R2I(horizontal.value)) + "   纵 " + I2S(R2I(vertical.value)));
     }
+    // 记录末次通知内读到的状态，避免步进结束后再停表掩盖顺序错误。
+    private function observeScroll(integer id) {
+        frameScrollbar bar = id;
+        stoppedAtTarget = !bar.isAnimating() && bar.velocity == 0 && bar.value == bar.targetValue && bar.ratio == bar.targetRatio;
+    }
+
+    // 横轨从 0.1 起，滑块半宽 0.01875，可移动 0.1125。
+    private function checkSmoothScroll() {
+        integer steps = 0;
+        real previous;
+        real speed;
+        boolean advances = true;
+        stoppedAtTarget = false;
+        horizontal.changed = uiEvent.observeScroll;
+        horizontal.testPress(0.22);
+        assert.Boolean(horizontal.smooth && horizontal.isAnimating() && !horizontal.isDragging() && horizontal.value == 0,
+            "[scroll] smooth rail press defers movement without dragging");
+        assert.Real(horizontal.targetRatio,0.9,"[scroll] rail aims at thumb center");
+        while (horizontal.isAnimating() && steps < 64) {
+            previous = horizontal.value;
+            horizontal.testStep();
+            if (horizontal.value <= previous || horizontal.value > horizontal.targetValue) { advances = false; }
+            steps += 1;
+        }
+        assert.Boolean(steps > 1 && advances && stoppedAtTarget && !horizontal.isAnimating(),
+            "[scroll] monotone steps stop before final notification");
+        assert.Real(horizontal.ratio,0.9,"[scroll] smooth rail reaches target");
+
+        horizontal.changed = 0;
+        horizontal.testPress(0.13);
+        horizontal.testStep();
+        speed = horizontal.velocity;
+        horizontal.setRange(0,0.8).setLength(0.15);
+        assert.Boolean(horizontal.isAnimating() && speed < 0 && horizontal.velocity == speed && horizontal.value == 0.8,
+            "[scroll] range and length retain valid animation");
+        assert.Real(horizontal.targetRatio,0.125,"[scroll] range recomputes target ratio");
+        horizontal.testPress(0.1 + 0.01875 + 0.1125*horizontal.ratio);
+        assert.Boolean(horizontal.isDragging() && !horizontal.isAnimating() && horizontal.velocity == 0 && horizontal.targetValue == horizontal.value,
+            "[scroll] grab cancels animation in place");
+        frameScrollbar.testRelease();
+        horizontal.setRange(0,1).scrollTo(0.2).show(false).scrollBy(-0.1);
+        assert.Boolean(!horizontal.isAnimating() && horizontal.velocity == 0,"[scroll] hidden bar stays idle");
+        assert.Real(horizontal.value,0.7,"[scroll] hidden scroll applies immediately");
+        horizontal.show(true).scrollTo(1).setThumbRatio(1);
+        assert.Boolean(!horizontal.isAnimating() && horizontal.targetValue == horizontal.value,"[scroll] zero travel stops animation");
+        horizontal.setThumbRatio(0.25).scrollTo(0).setSmooth(false,0);
+        assert.Boolean(!horizontal.isAnimating() && horizontal.targetValue == horizontal.value,"[scroll] disabling smooth stops in place");
+        horizontal.setSmooth(true,0.11);
+    }
+
+    // 构建交互示例并验证两种滑轨模式。
     private function buildControls() {
         integer parent;
         integer i;
@@ -54,15 +107,18 @@ library UTAdaptiveFrame requires AdaptiveFrame, FrameInset, FrameButton, FramePr
         vertical = frameScrollbar.create(parent,true,0.136);
         vertical.root.exRePoint(ANCHOR_TOPRIGHT,parent,ANCHOR_TOPRIGHT,-0.001,-0.008);
         values = uiText.create(parent).setFontSize(4).exRePoint(ANCHOR_TOPLEFT,parent,ANCHOR_TOPLEFT,0.006,-0.056);
-        horizontal.changed = uiEvent.updateValues;
         vertical.changed = uiEvent.updateValues;
         horizontal.setPoint(ANCHOR_LEFT,DzGetGameUI(),ANCHOR_LEFT,0.1,0);
+        checkSmoothScroll();
+        horizontal.changed = uiEvent.updateValues;
         horizontal.setRatio(0.5);
         horizontal.testPress(0.17);
         assert.Real(horizontal.ratio,0.5,"[scroll] thumb press keeps ratio");
         horizontal.testMove(0.18125);
         assert.Real(horizontal.ratio,0.6,"[scroll] thumb drag retains grab offset");
+        horizontal.setSmooth(false,0.11);
         horizontal.testPress(0.22);
+        assert.Boolean(horizontal.isDragging() && !horizontal.isAnimating(),"[scroll] immediate jump starts dragging");
         assert.Real(horizontal.ratio,0.9,"[scroll] rail jump centers thumb");
         frameScrollbar.testRelease();
         horizontal.testMove(0.12);
@@ -79,7 +135,7 @@ library UTAdaptiveFrame requires AdaptiveFrame, FrameInset, FrameButton, FramePr
         horizontal.testPress(0.12);
         horizontal.testMove(0.22);
         assert.Real(horizontal.ratio,0.8,"[scroll] full thumb stays put");
-        horizontal.setThumbRatio(0.25);
+        horizontal.setThumbRatio(0.25).setSmooth(true,0.11);
         horizontal.setPoint(ANCHOR_TOPLEFT,parent,ANCHOR_TOPLEFT,0.006,-0.040);
         horizontal.setRange(0,100).setRatio(0.35);
         vertical.setRange(0,100).setRatio(0.65);
