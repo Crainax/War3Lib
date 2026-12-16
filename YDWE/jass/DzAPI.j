@@ -774,6 +774,63 @@ library DzAPI
         return RequestExtraBooleanData(122, whichPlayer, null, null, false, 0, 0, 0)
     endfunction
 
+    // ===== APP口袋挂机（作者之家口袋助手 / KK营地挂机）：数据上报（F5）=====
+    // commitKey 须与作者之家「口袋助手」配置的 commit_key 一致；数据每秒合并上报，同一 key 后到覆盖先到。
+    // 仅 DzIsPlayedGameByApp 为 true（本局由 APP 发起）时需要调用。
+    //
+    // 唯一的上报入口（底层 native）：dataType + 一条 KVItem。
+    //   dataType 取 menu / prop / item / itemgain / modeid
+    //   字段名与平台侧共用一套契约（up5c 的 define/GameDefine.h 的 WAR3_APP_COMMIT_FIELD_*）
+    native DzSendAppCommit takes string dataType, string commitKey, string itemKey, string itemName, string itemValue, integer sort, integer page returns nothing
+
+    // APP口袋挂机：事件下发的拆包 API。
+    // 事件以 SYNC_DATA 投递、prefix 固定为 "AppEvent"，地图注册一个 trigger 后按 eventType 分派：
+    //   call DzTriggerRegisterSyncData(trig, "AppEvent", true)
+    //   eventType == "menu" -> AppMenuEvent(玩家, commitKey, menuKey)
+    //   eventType == "comm" -> AppCommEvent(玩家, eventKey, eventValue)
+    native DzGetAppEventType       takes nothing returns string
+    native DzGetAppEventCommitKey  takes nothing returns string
+    native DzGetAppEventMenuKey    takes nothing returns string
+    native DzGetAppEventEventKey   takes nothing returns string
+    native DzGetAppEventEventValue takes nothing returns string
+    native DzGetAppEventMapId      takes nothing returns integer
+
+    // 本局是否由 APP 口袋助手开始（挂机局）：仅此类房间才会上报数据、下发菜单事件。无参数。
+    //   实现走 RequestExtraData 模式（服务端 C++ 侧只有 ReqIsPlayedGameByApp），
+    //   123 = RequestExtraDataType::IsPlayedGameByApp（见 up5c 的 define/war3/war3_proto.h）。
+    function DzIsPlayedGameByApp takes nothing returns boolean
+        return RequestExtraBooleanData(123, null, "", "", false, 0, 0, 0)
+    endfunction
+
+    // ---- 以下 6 个是给地图作者用的业务封装（JASS 函数，内部调 DzSendAppCommit）----
+    function AppCommitMenu takes string commitKey, string menuKey, string menuName, integer sort returns nothing
+        call DzSendAppCommit("menu", commitKey, menuKey, menuName, "", sort, 0)
+    endfunction
+
+    function AppCommitProp takes string commitKey, string propKey, string propValue, string propName, integer sort returns nothing
+        call DzSendAppCommit("prop", commitKey, propKey, propName, propValue, sort, 0)
+    endfunction
+
+    function AppCommitItem takes string commitKey, string itemKey, integer itemCount, string itemName, integer page, integer sort returns nothing
+        call DzSendAppCommit("item", commitKey, itemKey, itemName, I2S(itemCount), sort, page)
+    endfunction
+
+    function AppCommitItemGain takes string commitKey, string itemKey, integer itemCount, string itemName, integer sort returns nothing
+        call DzSendAppCommit("itemgain", commitKey, itemKey, itemName, I2S(itemCount), sort, 0)
+    endfunction
+
+    function AppCommitModeId takes string commitKey, string modeKey, string modeName returns nothing
+        call DzSendAppCommit("modeid", commitKey, modeKey, modeName, "1", 1, 0)
+    endfunction
+
+    // APP口袋挂机：注册 AppEvent 事件触发器。
+    //   APP 下发的菜单点击/通用事件都走这一个事件（prefix 固定 "AppEvent"），
+    //   回调里用 DzGetAppEventType() 区分 "menu" / "comm"，再取对应字段。
+    //   仅 DzIsPlayedGameByApp 为 true（本局由 APP 发起）时才会收到事件。
+    function KKApiTriggerRegisterAppEvent takes trigger trig returns nothing
+        call DzTriggerRegisterSyncData(trig, "AppEvent", true)
+    endfunction
+
 endlibrary
 
 #endif

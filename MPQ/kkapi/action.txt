@@ -8045,7 +8045,6 @@ type = item
 type = integer
 default = "0"
 min = 0
-max = 3
 [[.args]]
 type = real
 min = 0
@@ -8061,7 +8060,6 @@ type = item
 type = integer
 default = "0"
 min = 0
-max = 3
 [[.args]]
 type = real
 min = 0
@@ -8077,7 +8075,6 @@ type = item
 type = integer
 default = "0"
 min = 0
-max = 3
 [[.args]]
 type = real
 min = 0
@@ -8096,7 +8093,6 @@ type = item
 type = integer
 default = "0"
 min = 0
-max = 3
 [[.args]]
 type = TargetFlags
 default = "DzConvertStr2Targs"
@@ -8112,7 +8108,6 @@ type = item
 type = integer
 default = "0"
 min = 0
-max = 3
 [[.args]]
 type = integer
 default = "0"
@@ -8129,8 +8124,476 @@ type = item
 type = integer
 default = "0"
 min = 0
-max = 3
 [[.args]]
 type = integer
 default = "0"
 min = 0
+
+[DzSetItemAbilityDataA]
+title = "物品 - 设置物品技能数据A"
+description = "设置物品 ${whichItem} 第 ${slot_index} 个技能的数据A 为 ${value}"
+comment = "技能槽从0开始；独立物品修改 不影响其他物品  改完 刷新物品后生效"
+category = TC_KKPRE
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+[[.args]]
+type = real
+
+[DzSetItemAbilityDataB]
+title = "物品 - 设置物品技能数据B"
+description = "设置物品 ${whichItem} 第 ${slot_index} 个技能的数据B 为 ${value}"
+comment = "技能槽从0开始；独立物品修改 不影响其他物品  改完 刷新物品后生效"
+category = TC_KKPRE
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+[[.args]]
+type = real
+
+[DzSetItemAbilityDataC]
+title = "物品 - 设置物品技能数据C"
+description = "设置物品 ${whichItem} 第 ${slot_index} 个技能的数据C 为 ${value}"
+comment = "技能槽从0开始；独立物品修改 不影响其他物品  改完 刷新物品后生效"
+category = TC_KKPRE
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+[[.args]]
+type = real
+
+[DzSetItemAbilityDataD]
+title = "物品 - 设置物品技能数据D"
+description = "设置物品 ${whichItem} 第 ${slot_index} 个技能的数据D 为 ${value}"
+comment = "技能槽从0开始；独立物品修改 不影响其他物品  改完 刷新物品后生效"
+category = TC_KKPRE
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+[[.args]]
+type = real
+
+[DzSetItemAbilityDataE]
+title = "物品 - 设置物品技能数据E"
+description = "设置物品 ${whichItem} 第 ${slot_index} 个技能的数据E 为 ${value}"
+comment = "技能槽从0开始；独立物品修改 不影响其他物品  改完 刷新物品后生效"
+category = TC_KKPRE
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+[[.args]]
+type = real
+
+[DzSetItemAbilityDataF]
+title = "物品 - 设置物品技能数据F"
+description = "设置物品 ${whichItem} 第 ${slot_index} 个技能的数据F 为 ${value}"
+comment = "技能槽从0开始；独立物品修改 不影响其他物品  改完 刷新物品后生效"
+category = TC_KKPRE
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+[[.args]]
+type = real
+
+[DzSetItemAbilityDataG]
+title = "物品 - 设置物品技能数据G"
+description = "设置物品 ${whichItem} 第 ${slot_index} 个技能的数据G 为 ${value}"
+comment = "技能槽从0开始；独立物品修改 不影响其他物品  改完 刷新物品后生效"
+category = TC_KKPRE
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+[[.args]]
+type = real
+
+[DzSetItemAbilityDataH]
+title = "物品 - 设置物品技能数据H"
+description = "设置物品 ${whichItem} 第 ${slot_index} 个技能的数据H 为 ${value}"
+comment = "技能槽从0开始；独立物品修改 不影响其他物品  改完 刷新物品后生效"
+category = TC_KKPRE
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+[[.args]]
+type = real
+
+[DzSetItemAbilityDataI]
+title = "物品 - 设置物品技能数据I"
+description = "设置物品 ${whichItem} 第 ${slot_index} 个技能的数据I 为 ${value}"
+comment = "技能槽从0开始；独立物品修改 不影响其他物品  改完 刷新物品后生效"
+category = TC_KKPRE
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+[[.args]]
+type = real
+
+[DzSetItemAbilityCastTime]
+title = "物品 - 设置物品技能魔法施法时间"
+description = "设置物品 ${whichItem} 第 ${slot_index} 个技能的魔法施法时间为 ${value}"
+comment = "技能槽从0开始；独立物品修改 不影响其他物品 改完 刷新物品后生效; 开始施法前的准备时间.暗影突袭的此项为伤害间隔.暴风雪和火焰雨的此项为每波间隔;"
+category = TC_KKPRE
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+[[.args]]
+type = real
+
+[DzSetItemAbilityDuration]
+title = "物品 - 设置物品技能持续时间(普通)"
+description = "设置物品 ${whichItem} 第 ${slot_index} 个技能的持续时间(普通)为 ${value}"
+comment = "技能槽从0开始；独立物品修改 不影响其他物品  改完 刷新物品后生效"
+category = TC_KKPRE
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+[[.args]]
+type = real
+
+[DzSetItemAbilityHeroDuration]
+title = "物品 - 设置物品技能持续时间(英雄)"
+description = "设置物品 ${whichItem} 第 ${slot_index} 个技能的持续时间(英雄)为 ${value}"
+comment = "技能槽从0开始；独立物品修改 不影响其他物品  改完 刷新物品后生效"
+category = TC_KKPRE
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+[[.args]]
+type = real
+
+[DzSetItemAbilityCastPoint]
+title = "物品 - 设置物品技能施法前摇"
+description = "设置物品 ${whichItem} 第 ${slot_index} 个技能的施法前摇为 ${value}"
+comment = "仅适用于已生成的施法类技能；技能槽从 0 开始"
+category = TC_KKPRE
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+[[.args]]
+type = real
+
+[DzSetItemAbilityBackSwing]
+title = "物品 - 设置物品技能施法后摇"
+description = "设置物品 ${whichItem} 第 ${slot_index} 个技能的施法后摇为 ${value}"
+comment = "仅适用于已生成的施法类技能；技能槽从 0 开始"
+category = TC_KKPRE
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+[[.args]]
+type = real
+
+[DzSetItemAbilitySpellBookList]
+title = "物品 - 设置物品技能魔法书列表"
+description = "设置物品 ${whichItem} 第 ${slot_index} 个技能的魔法书列表为 ${abil_list}，保留已有技能冷却 ${save_cooldown}"
+comment = "技能槽从 0 开始；仅适用于魔法书；用逗号分隔四字符技能ID，最多11个，不可重复；空字符串清空列表"
+category = TC_KKPRE
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+[[.args]]
+type = string
+[[.args]]
+type = boolean
+default = "true"
+
+[DzSetItemAbilitySpellBookAddAbility]
+title = "物品 - 设置物品技能魔法书列表添加技能"
+description = "添加物品 ${whichItem} 第 ${slot_index} 个技能的魔法书内技能 ${add_abil_id}"
+comment = "技能槽从 0 开始；保留其余技能的冷却；仅适用于魔法书"
+category = TC_KKPRE
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+[[.args]]
+type = abilcode
+
+[DzSetItemAbilitySpellBookRemoveAbility]
+title = "物品 - 设置物品技能魔法书列表移除技能"
+description = "移除物品 ${whichItem} 第 ${slot_index} 个技能的魔法书内技能 ${remove_abil_id}"
+comment = "技能槽从 0 开始；保留其余技能的冷却；仅适用于魔法书"
+category = TC_KKPRE
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+[[.args]]
+type = abilcode
+
+[DzSetItemAbilityMissileArt]
+title = "物品 - 设置物品技能投射物模型"
+description = "设置物品 ${whichItem} 第 ${slot_index} 个技能的投射物模型为 ${missile_art}"
+comment = "技能槽从 0 开始；独立修改该物品；投射物数量仅用于弹幕类技能"
+category = TC_KKPRE
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+[[.args]]
+type = string
+
+[DzSetItemAbilityMissileSpeed]
+title = "物品 - 设置物品技能投射物速度"
+description = "设置物品 ${whichItem} 第 ${slot_index} 个技能的投射物速度为 ${missile_speed}"
+comment = "技能槽从 0 开始；独立修改该物品；投射物数量仅用于弹幕类技能"
+category = TC_KKPRE
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+[[.args]]
+type = real
+
+[DzSetItemAbilityMissileArc]
+title = "物品 - 设置物品技能投射物弧度"
+description = "设置物品 ${whichItem} 第 ${slot_index} 个技能的投射物弧度为 ${missile_arc}"
+comment = "技能槽从 0 开始；独立修改该物品；投射物数量仅用于弹幕类技能"
+category = TC_KKPRE
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+[[.args]]
+type = real
+
+[DzSetItemAbilityMissileHoming]
+title = "物品 - 设置物品技能投射物允许自导"
+description = "设置物品 ${whichItem} 第 ${slot_index} 个技能的投射物追踪为 ${missile_homing}"
+comment = "技能槽从 0 开始；独立修改该物品；投射物数量仅用于弹幕类技能"
+category = TC_KKPRE
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+[[.args]]
+type = boolean
+default = "true"
+
+[DzSetItemAbilityMissileCount]
+title = "物品 - 设置物品技能弹幕投射物数量"
+description = "设置物品 ${whichItem} 第 ${slot_index} 个技能的弹幕投射物数量为 ${missile_count}"
+comment = "技能槽从 0 开始；独立修改该物品；投射物数量仅用于弹幕类技能"
+category = TC_KKPRE
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+[[.args]]
+type = integer
+default = "0"
+min = 0
+
+[DzSetItemAbilityMissileDamage]
+title = "物品 - 设置物品技能弹幕伤害"
+description = "设置物品 ${whichItem} 第 ${slot_index} 个技能的单目标伤害 ${damage}，总伤害上限 ${max_damage}，攻击类型 ${atktp}，伤害类型 ${dmgtp}"
+comment = "技能槽从 0 开始；用于弹幕类技能"
+category = TC_KKPRE
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+[[.args]]
+type = real
+[[.args]]
+type = real
+[[.args]]
+type = attacktype
+[[.args]]
+type = damagetype
+
+[DzSetItemAbilityEnable]
+title = "物品 - 启用技能"
+description = "启用物品 ${whichItem} 第 ${slot_index} 个技能"
+comment = "技能槽从 0 开始；禁用和启用按次数配对；重复禁用需要对应次数的启用"
+category = TC_KKPRE
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+
+[DzSetItemAbilityDisable]
+title = "物品 - 禁用技能"
+description = "禁用物品 ${whichItem} 第 ${slot_index} 个技能"
+comment = "技能槽从 0 开始；禁用和启用按次数配对；重复禁用需要对应次数的启用"
+category = TC_KKPRE
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+
+[DzItemAddAbility]
+title = "物品 - 添加技能"
+description = "为物品 ${whichItem} 添加技能 ${ability_id}，允许重复技能ID ${allow_duplicate}"
+comment = "添加到技能列表末尾；允许重复ID默认为false，已有同ID技能时添加失败；true时忽略技能ID重复并新增槽位；普通可携带物品支持超过4个技能；神符类物品最多4个"
+category = TC_KKPRE
+[[.args]]
+type = item
+[[.args]]
+type = abilcode
+[[.args]]
+type = boolean
+default = "false"
+
+[DzItemAddAbilityByTargetItem]
+title = "物品 - 添加技能(复制指定物品技能)"
+description = "为物品 ${whichItem} 添加新技能 从目标物品 ${targetItem} 槽位 ${slot_index} 的技能进行复制，允许重复ID ${allow_duplicate}"
+comment = "目标槽位从0开始；允许重复ID默认为false，当前物品已有同ID技能时添加失败；true时忽略技能ID重复并新增独立槽位，也可从自身复制"
+category = TC_KKPRE
+[[.args]]
+type = item
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+[[.args]]
+type = boolean
+default = "false"
+
+[DzItemRemoveAbility]
+title = "物品 - 删除技能"
+description = "从物品 ${whichItem} 删除槽位 ${slot_index} 的技能"
+comment = "技能槽位从0开始，后续技能槽位前移"
+category = TC_KKPRE
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+
+[DzItemRemoveAbilityById]
+title = "物品 - 删除技能(指定ID)"
+description = "从物品 ${whichItem} 删除技能ID为 ${ability_id} 的技能"
+comment = "删除首个匹配的物品技能，后续槽位前移"
+category = TC_KKPRE
+[[.args]]
+type = item
+[[.args]]
+type = abilcode
+
+[DzSetItemSellPrice]
+title = "物品 - 设置卖回商店的价格"
+description = "设置物品 ${whichItem} 卖回商店返还金币 ${gold}，木材 ${lumber}"
+comment = "仅修改该物品的最终返还值，必须非负；不再乘以出售比例或使用次数比例；不影响商店购买价格"
+category = TC_KKPRE
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+[[.args]]
+type = integer
+default = "0"
+min = 0
+[KKCreateUnitText]
+title = "界面 - 在单位头顶创建文本界面"
+description = "${玩家} 可见: 为 ${单位} 在头顶创建文本界面 文本 ${文本} 字体 ${字体} Z轴偏移 ${Z轴偏移} 字体大小 ${字体大小} 颜色(${红}%,${绿}%,${蓝}%) 透明度 ${透明度}% X轴速率 ${X轴速率} Y轴速率 ${Y轴速率} 持续时间 ${持续时间}"
+comment = "动作版, 丢掉返回值, 生成后只能靠持续时间自动删除(持续时间填0会永久留着且拿不到句柄删除, 需要手动删就用函数版); 控件只在 ${玩家} 的客户端创建: 填本地玩家就是所有人可见(不用另外处理可见度), 填某个玩家就只有他看得到; 用界面模拟系统漂浮文字, 绕开漂浮文字100个的上限; 只在生成瞬间取一次单位坐标, 不会跟着单位走; Z轴取单位Z+头顶偏移所以默认就贴在头顶; 字体填字体文件路径(如 Fonts\\dfst-m3u.ttf); 字体大小填漂浮文字的字号(默认10.00); 颜色0~100; 透明度0不透明 100不可见; 速率是每秒飘出去的距离, 0就是原地不动(参考漂浮文字速率 64 / 90); 最后一秒会线性淡出"
+category = TC_KKPRE
+[[.args]]
+type = player
+default = "GetLocalPlayer"
+[[.args]]
+type = unit
+default = "GetTriggerUnit"
+[[.args]]
+type = string
+[[.args]]
+type = string
+default = [[Fonts\dfst-m3u.ttf]]
+[[.args]]
+type = real
+default = "0.0"
+[[.args]]
+type = real
+default = "10.00"
+[[.args]]
+type = real
+default = "100.00"
+[[.args]]
+type = real
+default = "100.00"
+[[.args]]
+type = real
+default = "100.00"
+[[.args]]
+type = real
+default = "0.00"
+[[.args]]
+type = real
+default = "0.00"
+[[.args]]
+type = real
+default = "0.00"
+[[.args]]
+type = real
+default = "0.00"

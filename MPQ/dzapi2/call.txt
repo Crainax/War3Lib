@@ -968,3 +968,52 @@ category = TC_DZAPI
 returns = boolean
 [[.args]]
 type = player
+
+[DzIsPlayedGameByApp]
+title = "口袋助手-本局是否由 APP 开始"
+description = "判断本局是否由 APP 口袋助手发起（挂机局）。无参数。"
+comment = "仅当返回 true 时才需要上报数据；为 false 时上报不会到达 APP。"
+category = TC_DZAPI
+returns = boolean
+
+[DzGetAppEventType]
+title = "口袋助手-事件类型"
+description = "取当前 APP 事件的类型： menu（菜单点击）或 comm（通用事件）"
+comment = "在 DzTriggerRegisterSyncData(trig, AppEvent, true) 注册的 trigger 回调里调用。"
+category = TC_DZAPI
+returns = string
+
+[DzGetAppEventCommitKey]
+title = "口袋助手-事件的 commitKey"
+description = "取当前 APP 事件的 commitKey"
+comment = ""
+category = TC_DZAPI
+returns = string
+
+[DzGetAppEventMenuKey]
+title = "口袋助手-事件的 menuKey"
+description = "取当前 APP 菜单事件的 menuKey（类型为 menu 时有效）"
+comment = ""
+category = TC_DZAPI
+returns = string
+
+[DzGetAppEventEventKey]
+title = "口袋助手-事件的 eventKey"
+description = "取当前 APP 通用事件的 eventKey（类型为 comm 时有效）"
+comment = ""
+category = TC_DZAPI
+returns = string
+
+[DzGetAppEventEventValue]
+title = "口袋助手-事件的 eventValue"
+description = "取当前 APP 通用事件的 eventValue（类型为 comm 时有效）"
+comment = ""
+category = TC_DZAPI
+returns = string
+
+[DzGetAppEventMapId]
+title = "口袋助手-事件的地图ID"
+description = "取当前 APP 事件对应的地图 ID"
+comment = ""
+category = TC_DZAPI
+returns = integer

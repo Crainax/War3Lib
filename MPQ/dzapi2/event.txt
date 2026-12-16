@@ -41,3 +41,8 @@ description = "注册天梯投降事件"
 comment = "当玩家在天梯投降时候触发该事件。用'获取投降的队伍id'来获取。"
 category = TC_DZAPI
 
+[KKApiTriggerRegisterAppEvent]
+title = "注册APP口袋助手事件"
+description = "注册APP口袋助手下发的事件"
+comment = "当玩家在APP上点击菜单或触发通用事件时触发。回调内用'取APP事件类型'区分 menu（菜单点击）/ comm（通用事件），再用'取APP事件的提交KEY'等接口取字段；仅本局由APP开始（DzIsPlayedGameByApp 为真）时才会收到。"
+category = TC_DZAPI

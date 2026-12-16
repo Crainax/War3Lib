@@ -571,3 +571,97 @@ type = string
 [[.args]]
 type = string
 
+
+[AppCommitMenu]
+title = "口袋助手-上报菜单"
+description = "向 APP 口袋助手上报菜单项 ${commitKey} ${menuKey} ${menuName} ${sort}"
+comment = "参数：commitKey（须与作者之家「口袋助手」配置的 commit_key 一致）、menuKey、menuName、sort。仅本局由 APP 开始时需要调用。"
+category = TC_DZAPI
+[[.args]]
+type = string
+[[.args]]
+type = string
+[[.args]]
+type = string
+[[.args]]
+type = integer
+
+[AppCommitProp]
+title = "口袋助手-上报属性"
+description = "向 APP 口袋助手上报属性 ${commitKey} ${propKey} ${propValue} ${propName} ${sort}"
+comment = "参数：commitKey、propKey、propValue、propName、sort。"
+category = TC_DZAPI
+[[.args]]
+type = string
+[[.args]]
+type = string
+[[.args]]
+type = string
+[[.args]]
+type = string
+[[.args]]
+type = integer
+
+[AppCommitItem]
+title = "口袋助手-上报道具"
+description = "向 APP 口袋助手上报背包道具 ${commitKey} ${itemKey} ${itemCount} ${itemName} ${page} ${sort}"
+comment = "参数：commitKey、itemKey、itemCount、itemName、page（背包页 1~6）、sort。"
+category = TC_DZAPI
+[[.args]]
+type = string
+[[.args]]
+type = string
+[[.args]]
+type = integer
+[[.args]]
+type = string
+[[.args]]
+type = integer
+[[.args]]
+type = integer
+
+[AppCommitItemGain]
+title = "口袋助手-上报道具收益"
+description = "向 APP 口袋助手上报道具收益 ${commitKey} ${itemKey} ${itemCount} ${itemName} ${sort}"
+comment = "参数：commitKey、itemKey、itemCount、itemName、sort。与上报道具的区别是不带背包页。"
+category = TC_DZAPI
+[[.args]]
+type = string
+[[.args]]
+type = string
+[[.args]]
+type = integer
+[[.args]]
+type = string
+[[.args]]
+type = integer
+
+[AppCommitModeId]
+title = "口袋助手-上报模式ID"
+description = "向 APP 口袋助手上报本局模式 ${commitKey} ${modeKey} ${modeName}"
+comment = "参数：玩家、commitKey、modeKey、modeName。"
+category = TC_DZAPI
+[[.args]]
+type = string
+[[.args]]
+type = string
+[[.args]]
+type = string
+
+[DzSendAppCommit]
+title = "口袋助手-上报一条数据（底层入口）"
+description = "向 APP 口袋助手上报一条数据 ${commitKey} ${dataType} ${dataKey} ${dataValue} ${dataName} ${sort}"
+comment = "dataType 取 menu/prop/item/itemgain/modeid；一般直接用封装的 AppCommitXxx，不必直接调用本接口。"
+category = TC_DZAPI
+[[.args]]
+type = string
+[[.args]]
+type = string
+[[.args]]
+type = string
+[[.args]]
+type = string
+[[.args]]
+type = string
+[[.args]]
+type = integer

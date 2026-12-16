@@ -68,7 +68,7 @@ library BzAPI
     native DzFrameGetChatMessage takes nothing returns integer
     native DzFrameGetUnitMessage takes nothing returns integer
     native DzFrameGetTopMessage takes nothing returns integer
-    native DzGetColor takes integer r, integer g, integer b, integer a returns integer
+    native DzGetColor takes integer a, integer r, integer g, integer b returns integer
     native DzFrameSetUpdateCallback takes string func returns nothing
     native DzFrameSetUpdateCallbackByCode takes code funcHandle returns nothing
     native DzFrameShow takes integer frame, boolean enable returns nothing

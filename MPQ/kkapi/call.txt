@@ -2698,7 +2698,6 @@ type = item
 type = integer
 default = "0"
 min = 0
-max = 3
 
 [DzGetItemAbilityArea]
 title = "物品 - 获取物品技能影响范围"
@@ -2712,7 +2711,6 @@ type = item
 type = integer
 default = "0"
 min = 0
-max = 3
 
 [DzGetItemAbilityCool]
 title = "物品 - 获取物品技能当前冷却"
@@ -2726,7 +2724,6 @@ type = item
 type = integer
 default = "0"
 min = 0
-max = 3
 
 [DzGetItemAbilityMaxCool]
 title = "物品 - 获取物品技能最大冷却"
@@ -2740,7 +2737,6 @@ type = item
 type = integer
 default = "0"
 min = 0
-max = 3
 
 [DzGetItemAbilityTargs]
 title = "物品 - 获取物品技能目标允许"
@@ -2754,7 +2750,6 @@ type = item
 type = integer
 default = "0"
 min = 0
-max = 3
 
 [DzGetItemAbilityCost]
 title = "物品 - 获取物品技能魔法消耗"
@@ -2768,7 +2763,6 @@ type = item
 type = integer
 default = "0"
 min = 0
-max = 3
 
 [DzGetItemAbilityReqLevel]
 title = "物品 - 获取物品技能需求等级"
@@ -2782,4 +2776,337 @@ type = item
 type = integer
 default = "0"
 min = 0
-max = 3
+
+[DzGetItemAbilityDataA]
+title = "物品 - 获取物品技能数据A"
+description = "获取物品 ${whichItem} 第 ${slot_index} 个技能的数据A"
+comment = "技能槽从 0 开始"
+category = TC_KKPRE
+returns = real
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+
+[DzGetItemAbilityDataB]
+title = "物品 - 获取物品技能数据B"
+description = "获取物品 ${whichItem} 第 ${slot_index} 个技能的数据B"
+comment = "技能槽从 0 开始"
+category = TC_KKPRE
+returns = real
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+
+[DzGetItemAbilityDataC]
+title = "物品 - 获取物品技能数据C"
+description = "获取物品 ${whichItem} 第 ${slot_index} 个技能的数据C"
+comment = "技能槽从 0 开始"
+category = TC_KKPRE
+returns = real
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+
+[DzGetItemAbilityDataD]
+title = "物品 - 获取物品技能数据D"
+description = "获取物品 ${whichItem} 第 ${slot_index} 个技能的数据D"
+comment = "技能槽从 0 开始"
+category = TC_KKPRE
+returns = real
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+
+[DzGetItemAbilityDataE]
+title = "物品 - 获取物品技能数据E"
+description = "获取物品 ${whichItem} 第 ${slot_index} 个技能的数据E"
+comment = "技能槽从 0 开始"
+category = TC_KKPRE
+returns = real
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+
+[DzGetItemAbilityDataF]
+title = "物品 - 获取物品技能数据F"
+description = "获取物品 ${whichItem} 第 ${slot_index} 个技能的数据F"
+comment = "技能槽从 0 开始"
+category = TC_KKPRE
+returns = real
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+
+[DzGetItemAbilityDataG]
+title = "物品 - 获取物品技能数据G"
+description = "获取物品 ${whichItem} 第 ${slot_index} 个技能的数据G"
+comment = "技能槽从 0 开始"
+category = TC_KKPRE
+returns = real
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+
+[DzGetItemAbilityDataH]
+title = "物品 - 获取物品技能数据H"
+description = "获取物品 ${whichItem} 第 ${slot_index} 个技能的数据H"
+comment = "技能槽从 0 开始"
+category = TC_KKPRE
+returns = real
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+
+[DzGetItemAbilityDataI]
+title = "物品 - 获取物品技能数据I"
+description = "获取物品 ${whichItem} 第 ${slot_index} 个技能的数据I"
+comment = "技能槽从 0 开始"
+category = TC_KKPRE
+returns = real
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+
+[DzGetItemAbilityCastTime]
+title = "物品 - 获取物品技能魔法施法时间"
+description = "获取物品 ${whichItem} 第 ${slot_index} 个技能的魔法施法时间"
+comment = "技能槽从 0 开始"
+category = TC_KKPRE
+returns = real
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+
+[DzGetItemAbilityDuration]
+title = "物品 - 获取物品技能持续时间(普通)"
+description = "获取物品 ${whichItem} 第 ${slot_index} 个技能的持续时间(普通)"
+comment = "技能槽从 0 开始"
+category = TC_KKPRE
+returns = real
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+
+[DzGetItemAbilityHeroDuration]
+title = "物品 - 获取物品技能持续时间(英雄)"
+description = "获取物品 ${whichItem} 第 ${slot_index} 个技能的持续时间(英雄)"
+comment = "技能槽从 0 开始"
+category = TC_KKPRE
+returns = real
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+
+[DzGetItemAbilityCastPoint]
+title = "物品 - 获取物品技能施法前摇"
+description = "获取物品 ${whichItem} 第 ${slot_index} 个技能的施法前摇"
+comment = "仅适用于已生成的施法类技能；技能槽从 0 开始"
+category = TC_KKPRE
+returns = real
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+
+[DzGetItemAbilityBackSwing]
+title = "物品 - 获取物品技能施法后摇"
+description = "获取物品 ${whichItem} 第 ${slot_index} 个技能的施法后摇"
+comment = "仅适用于已生成的施法类技能；技能槽从 0 开始"
+category = TC_KKPRE
+returns = real
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+
+[DzGetItemAbilitySpellBookList]
+title = "物品 - 获取物品技能魔法书列表"
+description = "获取物品 ${whichItem} 第 ${slot_index} 个技能的魔法书列表"
+comment = "技能槽从 0 开始；返回逗号分隔的技能ID列表；无效槽位或非魔法书返回空字符串"
+category = TC_KKPRE
+returns = string
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+
+[DzGetItemAbilityMissileArt]
+title = "物品 - 获取物品技能投射物模型"
+description = "获取物品 ${whichItem} 第 ${slot_index} 个技能的投射物模型"
+comment = "技能槽从 0 开始"
+category = TC_KKPRE
+returns = string
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+
+[DzGetItemAbilityMissileSpeed]
+title = "物品 - 获取物品技能投射物速度"
+description = "获取物品 ${whichItem} 第 ${slot_index} 个技能的投射物速度"
+comment = "技能槽从 0 开始"
+category = TC_KKPRE
+returns = real
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+
+[DzGetItemAbilityMissileArc]
+title = "物品 - 获取物品技能投射物弧度"
+description = "获取物品 ${whichItem} 第 ${slot_index} 个技能的投射物弧度"
+comment = "技能槽从 0 开始"
+category = TC_KKPRE
+returns = real
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+
+[DzGetItemAbilityMissileHoming]
+title = "物品 - 获取物品技能投射物允许自导"
+description = "获取物品 ${whichItem} 第 ${slot_index} 个技能的投射物追踪"
+comment = "技能槽从 0 开始"
+category = TC_KKPRE
+returns = boolean
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+
+[DzGetItemAbilityMissileCount]
+title = "物品 - 获取物品技能弹幕投射物数量"
+description = "获取物品 ${whichItem} 第 ${slot_index} 个技能的弹幕投射物数量"
+comment = "技能槽从 0 开始"
+category = TC_KKPRE
+returns = integer
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+
+[DzGetItemAbilityMissileDamage]
+title = "物品 - 获取物品技能弹幕单目标伤害"
+description = "获取物品 ${whichItem} 第 ${slot_index} 个技能的弹幕单目标伤害"
+comment = "技能槽从 0 开始"
+category = TC_KKPRE
+returns = real
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+
+[DzGetItemAbilityMissileMaxDamage]
+title = "物品 - 获取物品技能弹幕总伤害上限"
+description = "获取物品 ${whichItem} 第 ${slot_index} 个技能的弹幕总伤害上限"
+comment = "技能槽从 0 开始"
+category = TC_KKPRE
+returns = real
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+
+[DzGetItemAbilityIsDisabled]
+title = "物品 - 技能是否被禁用"
+description = "物品 ${whichItem} 第 ${slot_index} 个技能是否被禁用"
+comment = "技能槽从 0 开始；无效物品或槽位返回false"
+category = TC_KKPRE
+returns = boolean
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+
+[DzGetItemAbilityCount]
+title = "物品 - 获取物品技能数量"
+description = "获取物品 ${whichItem} 的技能数量"
+comment = "返回原有技能与新增技能的总数量，原生空槽不计数；不计魔法书内部子技能；无效物品返回0"
+category = TC_KKPRE
+returns = integer
+[[.args]]
+type = item
+
+[DzGetItemAbilityId]
+title = "物品 - 获取物品技能ID"
+description = "获取物品 ${whichItem} 第 ${slot_index} 个技能的ID"
+comment = "原有与新增技能合并为从0开始的连续索引，原生空槽不占位；新技能索引为添加前技能数量；无效物品或槽位返回0"
+category = TC_KKPRE
+returns = abilcode
+[[.args]]
+type = item
+[[.args]]
+type = integer
+default = "0"
+min = 0
+
+[DzCloneItem]
+title = "物品 - 复制"
+description = "复制物品 ${whichItem} 到坐标 (${x}, ${y})"
+comment = "复制物品属性、外观、扩展数据、技能列表与技能修改；返回独立新物品；失败返回null"
+category = TC_KKPRE
+returns = item
+[[.args]]
+type = item
+[[.args]]
+type = real
+[[.args]]
+type = real
