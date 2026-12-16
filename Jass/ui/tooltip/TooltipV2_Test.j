@@ -26,6 +26,7 @@ library UTTooltipV2 requires TooltipHub, UnitTestFramwork {
     private integer poolRoot;
     private integer gridBlock;
     private integer gridImage;
+    private integer gridShadow = 0; // 旧前台未收集格的遮罩
     private real longCaptionHeight;
     private integer hubDraws;
     private integer oldVersion;
@@ -104,9 +105,23 @@ library UTTooltipV2 requires TooltipHub, UnitTestFramwork {
             longCaptionHeight=DzFrameGetRealHeight(a.getGridCaption(4,0));
             check(DzFrameGetAlpha(a.getGridShadow(4,1))==255 && DzFrameGetAlpha(a.getGridShadow(4,0))==0,"grid ownership shadows");
             check(DzFrameGetParent(a.getGridShadow(4,1))==a.getGridIcon(4,1),"shadow belongs to icon");
+            gridShadow=a.getGridShadow(4,1);
+            a.show(false);
+            check(!DzFrameIsVisible(gridShadow),"hide clears unowned grid shadow");
+            a.show(true);
+            check(DzFrameIsVisible(gridShadow) && !DzFrameIsVisible(a.getGridShadow(4,0)),"show restores only unowned grid shadows");
             a.layoutText("纯文本","","切换后不应残留网格。");
         } else if (stepIndex == 9) {
             dimensions(a,"grid-to-text"); check(DzFrameGetAlpha(gridImage)==0,"old grid transparent in inactive bank");
+            check(!DzFrameIsVisible(gridShadow),"retired grid shadow hidden on text swap");
+            // 复用原组的同一格，模拟刚开始测量就移出，不能点亮旧位置的遮罩。
+            a.layoutText("取消套装","","待测量"); gridBlock=a.addGrid(5,0.022);
+            a.addGridCell(gridBlock,"","",true);
+            a.addGridCell(gridBlock,"","",false);
+            tooltipV2.advance();
+            check(!DzFrameIsVisible(gridShadow),"pending bank shadow stays hidden");
+            a.cancelPending();
+            check(!DzFrameIsVisible(gridShadow),"cancelled bank leaves no shadow");
             check(tooltipV2Grid.liveCount()==1,"one grid object retained for reuse");
             a.layoutText("网格复用","","回到网格"); gridBlock=a.addGrid(5,0.022);
             a.addGridCell(gridBlock,"ReplaceableTextures\\CommandButtons\\BTNBlink.blp","短说明",false);

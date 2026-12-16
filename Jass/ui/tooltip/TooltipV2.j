@@ -179,8 +179,8 @@ library TooltipV2 requires TooltipV2Skin, TooltipV2Grid, Hardware, UIUtils {
                     DzFrameSetAlpha(bank[this*2+front],255);
                     if (frontRules > 0) { DzFrameSetAlpha(decoration[this*10+front*5],173); }
                     for (1 <= i < frontRules) { DzFrameSetAlpha(decoration[this*10+front*5+i],115); }
-                    if (gridModel != 0) { gridModel.restoreAlpha(front); }
                 } else { DzFrameSetAlpha(bank[this*2+front],0); }
+                if (gridModel != 0) { gridModel.showShadows(front,state); }
             }
             visible = state;
         }
@@ -594,7 +594,10 @@ library TooltipV2 requires TooltipV2Skin, TooltipV2Grid, Hardware, UIUtils {
 #endif
             }
             skin[this*2+(back)].layout(compact,nextWidth,nextHeight,scale);
-            if (front >= 0) { DzFrameSetAlpha(bank[this*2+(front)],0); }
+            if (front >= 0 && visible) {
+                DzFrameSetAlpha(bank[this*2+front],0);
+                if (gridModel != 0) { gridModel.showShadows(front,false); }
+            }
             width = nextWidth; height = nextHeight; DzFrameSetSize(root,width,height);
             front = back;
 #if CURRENT_BUILD_VERSION == VERSION_UNITTEST

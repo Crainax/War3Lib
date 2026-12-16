@@ -5,37 +5,58 @@
 
 //! zinc
 /*
-注册和回调槽号从 1 开始。旧图保留原始命令监听。
-托管图在 DzStartManageInventory 成功后、注册单位前调用 enableManaged。
-同格事件和业务层同步送达的两次右键意图必须在短窗口内配对，顺序不限。
+物品栏双击转移协议。库只投递经过复核的同步事件，不移动物品。
+两种模式均使用 1 基槽号。所有客户端应按相同顺序注册。每名玩家同时保留一份候选。
+旧图只需 registerCallBack 和 registerEvent，按原生命令识别同格操作，下一拍检查实物。
+托管图使用 KK 同格事件和来自同步通道的双击意图，允许到达顺序不同，配对窗口为 0.65 秒。
+换位、拾取、卸下、使用或开始批量操作时版本失效。重入和未配对的回拖不投递。
+
+示例（同步初始化和单位创建时）
+    // 托管图在 DzStartManageInventory 成功后先调用 itemTransport.enableManaged()
+    itemTransport.registerCallBack(function onTransfer);
+    itemTransport.registerEvent(hero);
+    itemTransport.registerEvent(pet);
+    // onTransfer 读取 getCallbackUnit()、getCallbackPosition() 和 getCallbackItem() 后处理业务。
+
+托管图在本地第二次右键后发送槽号和当时的 revision(u)，由同步接收端解析所属单位。
+    itemTransport.confirmDoubleClick(sender, u, slot, rev);
+程序批量换位必须成对调用，允许嵌套。
+    itemTransport.setSuppress(u, true);
+    // 执行同步换位
+    itemTransport.setSuppress(u, false);
 本模块不读取本地鼠标、选择、UI、帧时钟或跨端句柄数值。
 */
 library ItemTransport requires HashTable, UnitHashTable {
 
     public struct itemTransport [] {
-        private static trigger trMain = null;
-        private static trigger callback = null;
-        private static unit uArgs = null;
-        private static integer posArgs = 0;
-        private static item itArgs = null;
+        private static trigger trMain = null; // 两种模式共用的命令或换位监听器
+        private static trigger callback = null; // 同步转移订阅者列表
+        private static unit uArgs = null; // 派发中的持有者，兼作重入锁
+        private static integer posArgs = 0; // 当前回调的 1 基槽号
+        private static item itArgs = null; // 派发前核实的实物
 
-        private static boolean managed = false;
-        private static integer serial = 0;
-        private static timer deadline[];
-        private static unit source[];
-        private static integer position[];
-        private static item cargo[];
-        private static integer stamp[];
-        private static integer signal[]; // 1 同格，2 双击意图，3 已匹配
+        private static boolean managed = false; // 首次注册单位前决定监听模式
+        private static integer serial = 0; // 全局同步递增的背包版本
+        private static timer deadline[]; // 按玩家槽位复用的超时或延后派发计时器
+        private static unit source[]; // 候选来源单位
+        private static integer position[]; // 候选所在的 1 基槽号
+        private static item cargo[]; // 两次信号必须指向的同一实物
+        private static integer stamp[]; // 记录候选时的背包版本
+        private static integer signal[]; // 0 空闲，1 同格，2 双击意图，3 配对完成
 
+        // 同步追加监听器，回调内读取下列三项参数。
         static method registerCallBack(code func) {
             if (callback == null) { callback = CreateTrigger(); }
             TriggerAddCondition(callback, Condition(func));
         }
+        // 只在回调期间返回持有者。
         static method getCallbackUnit() -> unit { return uArgs; }
+        // 返回事件槽号，回调外为零。
         static method getCallbackPosition() -> integer { return posArgs; }
+        // 返回复核通过的物品，回调外为空。
         static method getCallbackItem() -> item { return itArgs; }
 
+        // 同步复核当前槽位后通知订阅者，期间拒绝重入。
         private static method dispatch(unit u, integer pos, item it) {
             if (callback == null || uArgs != null || GetUnitTypeId(u) == 0 || GetItemTypeId(it) == 0
                 || pos < 1 || pos > UnitInventorySize(u) || UnitItemInSlot(u, pos - 1) != it) { return; }
@@ -49,21 +70,25 @@ library ItemTransport requires HashTable, UnitHashTable {
         }
 
         // 哈希仅以句柄查本机记录，网络只传同步递增的版本。
+        // 只读同步版本，未托管或未登记时返回零。
         static method revision(unit u) -> integer {
             if (!managed || u == null || GetUnitTypeId(u) == 0) { return 0; }
             return LoadInteger(HASH_UNIT, GetHandleId(u), KEY_UNIT_TRANSPORT_REVISION);
         }
 
+        // 同步更新持有者版本，使在途请求失效。
         private static method bump(unit u) {
             serial += 1;
             SaveInteger(HASH_UNIT, GetHandleId(u), KEY_UNIT_TRANSPORT_REVISION, serial);
         }
 
+        // 只读单位级嵌套抑制深度。
         static method isSuppressed(unit u) -> boolean {
             return managed && LoadInteger(HASH_UNIT, GetHandleId(u), KEY_UNIT_TRANSPORT_DEPTH) > 0;
         }
 
         // 按单位嵌套，整理不会吞掉其他玩家的请求。开始时使排队中的旧意图失效。
+        // 同步批量操作入口和出口配对调用，首次进入即换版本。
         static method setSuppress(unit u, boolean value) {
             integer depth;
             if (revision(u) == 0) { return; }
@@ -75,6 +100,7 @@ library ItemTransport requires HashTable, UnitHashTable {
             SaveInteger(HASH_UNIT, GetHandleId(u), KEY_UNIT_TRANSPORT_DEPTH, depth);
         }
 
+        // 计时到期先清空候选，再派发仍匹配的同步请求。
         private static method resolve() {
             integer pid = LoadInteger(HASH_TIMER, GetHandleId(GetExpiredTimer()), 1);
             unit u = source[pid];
@@ -92,11 +118,11 @@ library ItemTransport requires HashTable, UnitHashTable {
             it = null;
         }
 
-        private static method accept(unit u, integer pos, integer kind) {
+        // 仅接收调用方已核实的非零版本和未抑制的同步信号。
+        private static method accept(unit u, integer pos, integer kind, integer rev) {
             integer pid;
-            integer rev = revision(u);
             item it;
-            if (rev == 0 || uArgs != null || isSuppressed(u) || pos < 1 || pos > UnitInventorySize(u)) { return; }
+            if (uArgs != null || pos < 1 || pos > UnitInventorySize(u)) { return; }
             pid = GetPlayerId(GetOwningPlayer(u));
             if (pid < 0 || pid >= MAX_PLAYER_COUNT || signal[pid] == 3) { return; }
             it = UnitItemInSlot(u, pos - 1);
@@ -118,10 +144,11 @@ library ItemTransport requires HashTable, UnitHashTable {
 
         // 仅在同步接收端调用。rev 必须来自右键输入时的 revision(u)。
         static method confirmDoubleClick(player sender, unit u, integer pos, integer rev) {
-            if (sender == null || rev <= 0 || revision(u) != rev || GetOwningPlayer(u) != sender) { return; }
-            accept(u, pos, 2);
+            if (sender == null || rev <= 0 || revision(u) != rev || isSuppressed(u) || GetOwningPlayer(u) != sender) { return; }
+            accept(u, pos, 2, rev);
         }
 
+        // 托管成功后同步安装全局监听，必须早于首次单位注册。
         static method enableManaged() {
             integer i;
             trigger changed;
@@ -150,8 +177,9 @@ library ItemTransport requires HashTable, UnitHashTable {
             TriggerAddCondition(trMain, Condition(function() {
                 unit u = GetTriggerUnit();
                 integer fromSlot = DzGetSwapItemSlotEventFromSlotID();
-                if (revision(u) > 0 && !isSuppressed(u)) {
-                    if (fromSlot == DzGetSwapItemSlotEventToSlotID()) { accept(u, fromSlot + 1, 1); }
+                integer rev = revision(u);
+                if (rev > 0 && !isSuppressed(u)) {
+                    if (fromSlot == DzGetSwapItemSlotEventToSlotID()) { accept(u, fromSlot + 1, 1, rev); }
                     else { bump(u); }
                 }
                 u = null;
@@ -159,7 +187,7 @@ library ItemTransport requires HashTable, UnitHashTable {
             changed = null;
         }
 
-        // 旧图只装原来的单位命令监听。经典拖拽命令紧跟 dropitem，按实际源槽核对。
+        // 旧图按 dropitem 命令基准解出槽号，延后至原生命令完成再核实。
         private static method legacyOrder() {
             unit u = GetTriggerUnit();
             item it = GetOrderTargetItem();
@@ -185,6 +213,7 @@ library ItemTransport requires HashTable, UnitHashTable {
             it = null;
         }
 
+        // 同步登记持有者，托管时分配新版本，旧图安装单位监听。
         static method registerEvent(unit u) {
             if (u == null) { return; }
             if (managed) {

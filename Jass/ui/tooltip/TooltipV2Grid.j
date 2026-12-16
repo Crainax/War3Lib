@@ -70,9 +70,10 @@ library TooltipV2Grid requires UITocInit {
                     }
                     DzFrameShow(image[index],true); DzFrameSetTexture(image[index],path[this*50+i],0);
                     DzFrameSetSize(image[index],iconSize*scale,iconSize);
-                    DzFrameShow(shadow[index],!owned[this*50+i]);
+                    // 后备组可能在测量中被取消。只记录灰态，提交为前台前不能点亮遮罩。
+                    DzFrameShow(shadow[index],false);
                     dim[index] = 255; if (owned[this*50+i]) { dim[index] = 0; }
-                    DzFrameSetSize(shadow[index],iconSize*scale,iconSize); DzFrameSetAlpha(shadow[index],dim[index]);
+                    DzFrameSetSize(shadow[index],iconSize*scale,iconSize);
                     DzFrameShow(label[index],caption[this*50+i] != "" && caption[this*50+i] != null);
                     DzFrameSetText(label[index],""); DzFrameSetSize(label[index],0,0);
                     DzFrameSetText(label[index],caption[this*50+i]);
@@ -123,10 +124,16 @@ library TooltipV2Grid requires UITocInit {
                 DzFrameClearAllPoints(label[index]); DzFrameSetPoint(label[index],ANCHOR_TOPLEFT,parent[this*2+bank],ANCHOR_TOPLEFT,px,y-iconSize-3*TIPV2_PX);
             }
         }
-        // 父帧重新显示会覆盖子帧 alpha，使用提交银行的快照恢复灰态。
-        method restoreAlpha(integer bank) {
+        // 只按该组的已绘制快照切换，不能读取下一张卡的 size 或 owned。
+        method showShadows(integer bank, boolean visible) {
             integer i;
-            for (0 <= i < shown[this*2+bank]) { DzFrameSetAlpha(shadow[this*100+bank*50+i],dim[this*100+bank*50+i]); }
+            integer index;
+            for (0 <= i < shown[this*2+bank]) {
+                index = this*100+bank*50+i;
+                DzFrameShow(shadow[index],visible && dim[index] != 0);
+                // 父帧重新显示会覆盖子帧的透明度。
+                if (visible) { DzFrameSetAlpha(shadow[index],dim[index]); }
+            }
         }
 #if CURRENT_BUILD_VERSION == VERSION_UNITTEST
         static method liveCount() -> integer { return live; }

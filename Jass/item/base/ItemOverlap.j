@@ -43,7 +43,7 @@ library ItemOverlap requires HashTable {
             }
             TriggerAddCondition(tr, Condition(function () {
                 unit u; item it; integer typeId; integer idx;
-                integer i; item slotItem; integer cur; integer add; integer slotType;
+                integer i; integer n; item slotItem; integer cur; integer add; integer slotType;
                 player p;
 
                 u = GetManipulatingUnit();
@@ -70,7 +70,8 @@ library ItemOverlap requires HashTable {
                 if (add <= 0) { add = 1; }
 
                 // 遍历背包，找到第一件同类物品并直接无限叠加
-                for (i = 0; i < UnitInventorySize(u); i += 1) {
+                n = UnitInventorySize(u);
+                for (i = 0; i < n; i += 1) {
                     slotItem = UnitItemInSlot(u, i);
                     if (slotItem != null && slotItem != it) {
                         slotType = GetItemTypeId(slotItem);
@@ -78,13 +79,13 @@ library ItemOverlap requires HashTable {
                             cur = GetItemCharges(slotItem);
                             SetItemCharges(slotItem, cur + add);
                             RemoveItem(it);
-                            it = null; u = null; p = null; return;
+                            slotItem = null; it = null; u = null; p = null; return;
                         }
                     }
                 }
 
                 // 背包没有同类物品，保持新物品不变
-                it = null; u = null; p = null;
+                slotItem = null; it = null; u = null; p = null;
 
             }));
             tr = null;

@@ -3,7 +3,8 @@
 
 //! zinc
 /*
-物品栏装饰
+物品栏装饰。图标按实例保存，流光按实例优先、类型兜底。
+各端一致写入装饰数据，本地仅重绘选中单位的常驻槽，并通知扩展面板自行刷新。
 */
 #include "Crainax/core/table/Hash_ItemDefine.j"
 #include "Crainax/core/constant/TypeConstant.j"
@@ -13,14 +14,15 @@
 library ItemDecorate requires ItemBtns,HashTable {
 
 
-    // 同步初始化时登记，通知仅供本地可见层刷新；回调不创建同步句柄。
-    private trigger decorChanged = null;
+    private trigger decorChanged = null; // 同步注册的装饰变更通知，不保存本地选择
+    // 所有客户端初始化时按相同顺序注册。回调仅标记本地显示变化，禁止改同步状态或创建同步句柄。
     public function RegisterItemDecorateRefresh(code listener) {
         if (decorChanged == null) { decorChanged = CreateTrigger(); }
         TriggerAddCondition(decorChanged, Condition(listener));
     }
 
     // 同一解析顺序供常驻槽和扩展槽共用，实例流光优先。
+    // 只读解析实例和类型流光，空物品或无装饰返回零。
     public function GetItemDecorateGrow(item it) -> growdata {
         integer id;
         if (it == null) { return 0; }
@@ -29,7 +31,7 @@ library ItemDecorate requires ItemBtns,HashTable {
         return id;
     }
 
-    // 将装饰应用到指定槽位
+    // 本地应用常驻槽装饰，空槽清除旧图与流光。
     private function ApplyItemDecorToSlot (integer pos, item it) {
         integer id; string iconPath; integer gdId; growdata gd;
         if (pos < 1 || pos > 6) { return; }
@@ -55,7 +57,7 @@ library ItemDecorate requires ItemBtns,HashTable {
     }
 
 
-    // 将装饰图标路径存入 HASH_ITEM
+    // 同步设置实例贴图并通知显示层，空路径恢复默认。
     public function SetItemDecorateIcon (item it, string path) {
         integer id; unit sel; integer i; item cur;
         if (it == null) { return; }
@@ -80,7 +82,7 @@ library ItemDecorate requires ItemBtns,HashTable {
         if (decorChanged != null) { TriggerEvaluate(decorChanged); }
     }
 
-    // 将装饰流光数据存入 HASH_ITEM（0 表示无流光）
+    // 同步写入实例流光，零值恢复类型默认并刷新。
     public function SetItemDecorateGrow (item it, growdata gd) {
         integer id; unit sel; integer i; item cur;
         if (it == null) { return; }
@@ -105,7 +107,7 @@ library ItemDecorate requires ItemBtns,HashTable {
         if (decorChanged != null) { TriggerEvaluate(decorChanged); }
     }
 
-    // 设置物品类型默认流光，物品实例流光优先于类型默认值。
+    // 同步设置同类型物品的默认流光，零值清除。
     public function SetItemTypeDecorateGrow (integer itemTypeId, growdata gd) {
         unit sel; integer i; item cur;
         if (itemTypeId == 0) { return; }
@@ -129,7 +131,7 @@ library ItemDecorate requires ItemBtns,HashTable {
         if (decorChanged != null) { TriggerEvaluate(decorChanged); }
     }
 
-    // 将一个物品的装饰数据转移到另一个物品上
+    // 同步将旧实例装饰转交新实例，通知可见槽重新取值。
     public function TransferItemDecorate (item fromItem, item toItem) {
         integer fromId; integer toId; string iconPath; integer gdId; unit sel; integer i; item cur;
 
@@ -168,6 +170,7 @@ library ItemDecorate requires ItemBtns,HashTable {
         if (decorChanged != null) { TriggerEvaluate(decorChanged); }
     }
 
+    // 初始化常驻槽变更监听，只依据本地选择绘制。
     function onInit ()  {
         // 监听物品栏变化，更新对应槽位的装饰
         itemBtns.onItemUIChange(function () {
