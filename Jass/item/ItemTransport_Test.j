@@ -1,103 +1,129 @@
 #ifndef UTItemTransportIncluded
 #define UTItemTransportIncluded
-
-// 用原始地图测试
 #undef OriginMapUnitTestMode
+#define EmptyMapUnitTestMode
 
 //! zinc
+// 默认测试托管。定义 TRANSPORT_LEGACY 另起一局测试完全不启用托管的旧图。
+library UTItemTransport requires ItemTransport, ItemOverlap, ItemDecorate {
+    private unit hero = null;
+    private item gear = null;
+    private integer calls = 0;
+    private integer notices = 0;
+    private integer lastSlot = 0;
+    private integer expected = 0;
 
-//自动生成的文件
-library UTItemTransport requires ItemTransport {
+    private function check(boolean ok, string name) {
+        assert.Boolean(ok, "[NativeBag] " + name);
+    }
 
-	function Init () {
-		UnitTestAutoTimer(0.1, 2.0, function() {
-			//start,这里是0.1秒后调用的内容
-			}, function() {
-			//end,这里是2秒后调用的内容
-		});
-		UnitTestAutoTimer(0.1, 2.0, function() {
-			//assert.Boolean(true, "测试1");
-		},null);
-	}
+    private function sameSlot(integer pos) {
+        check(IssueTargetOrderById(hero, DzGetInventoryDropSlotOrderID(pos - 1), UnitItemInSlot(hero, pos - 1)), "KK same-slot order " + I2S(pos));
+    }
 
-	function TTestUTItemTransport1 (player p) {
-		//itemTransport
-	}
-	function TTestUTItemTransport2 (player p) {}
-	function TTestUTItemTransport3 (player p) {}
-	function TTestUTItemTransport4 (player p) {}
-	function TTestUTItemTransport5 (player p) {}
-	function TTestUTItemTransport6 (player p) {}
-	function TTestUTItemTransport7 (player p) {}
-	function TTestUTItemTransport8 (player p) {}
-	function TTestUTItemTransport9 (player p) {}
-	function TTestUTItemTransport10 (player p) {}
-	function TTestActUTItemTransport1 (string str) {
-		player  p	 = GetTriggerPlayer();
-		integer index = GetConvertedPlayerId(p);
-		integer i,	 num = 0, len = StringLength(str); //获取范围式数字
-		string  paramS [];							   //所有参数S
-		integer paramI [];							   //所有参数I
-		real	paramR [];							   //所有参数R
-		for (0 <= i <= len - 1) {
-			if (SubString(str,i,i+1) == " ") {
-				paramS[num]= SubString(str,0,i);
-				paramI[num]= S2I(paramS[num]);
-				paramR[num]= S2R(paramS[num]);
-				num = num + 1;
-				str = SubString(str,i + 1,len);
-				len = StringLength(str);
-				i = -1;
-			}
-		}
-		paramS[num]= str;
-		paramI[num]= S2I(paramS[num]);
-		paramR[num]= S2R(paramS[num]);
-		num = num + 1;
+    private function start() {
+        item other;
+        item potion;
+        integer base;
+        Trace("[NativeBag] classic drop=" + I2S(OrderId("dropitem")) + " drag=" + I2S(OrderId("itemdrag00"))
+            + " query=" + I2S(DzGetInventoryDropSlotOrderID(0)));
+#ifndef TRANSPORT_LEGACY
+        check(DzStartManageInventory(26), "start KK inventory");
+        itemTransport.enableManaged();
+#endif
+        hero = CreateUnit(Player(0), 'Hpal', 0., 0., 270.);
+#ifndef TRANSPORT_LEGACY
+        check(DzSetUnitInventorySize(hero, 8) && UnitInventorySize(hero) == 8, "eight managed slots");
+#endif
+        itemTransport.registerEvent(hero);
+        itemOverlap.register('pghe');
+        itemTransport.registerCallBack(function() {
+            calls += 1;
+            lastSlot = itemTransport.getCallbackPosition();
+            check(itemTransport.getCallbackUnit() == hero && itemTransport.getCallbackItem() == UnitItemInSlot(hero, lastSlot - 1), "callback snapshot");
+        });
+        RegisterItemDecorateRefresh(function() { notices += 1; });
+        gear = CreateItem('rat6', 0., 0.);
+        other = CreateItem('rat9', 0., 0.);
+        SetItemDecorateIcon(gear, "ReplaceableTextures\\CommandButtons\\BTNClawsOfAttack.blp");
+        SetItemDecorateGrow(gear, 0);
+        SetItemTypeDecorateGrow('rat6', 0);
+        TransferItemDecorate(gear, other);
+        check(notices == 4, "four decoration notifications");
+        check(UnitAddItem(hero, gear), "first slot");
+#ifdef TRANSPORT_LEGACY
+        check(UnitInventorySize(hero) == 6 && itemTransport.revision(hero) == 0, "legacy six without management");
+        SelectUnitForPlayerSingle(hero, Player(0));
+        RemoveItem(other);
+#else
+        check(DzUnitAddItemToSlot(hero, other, 6), "slot seven");
+        potion = CreateItem('pghe', 0., 0.);
+        check(GetItemType(potion) == ITEM_TYPE_CHARGED, "charged stack fixture");
+        SetItemCharges(potion, 3);
+        check(DzUnitAddItemToSlot(hero, potion, 7), "potion in slot eight");
+        other = CreateItem('pghe', 0., 0.);
+        SetItemCharges(other, 2);
+        UnitAddItem(hero, other);
+        check(GetItemCharges(potion) == 5 && UnitItemInSlot(hero, 1) == null, "stack across slot six exactly once");
+        base = itemTransport.revision(hero);
+        itemTransport.confirmDoubleClick(Player(1), hero, 7, base);
+        sameSlot(7);
+#endif
+        other = null;
+        potion = null;
+    }
 
-		if (paramS[0] == "a") {
-
-		} else if (paramS[0] == "b") {
-
-		}
-
-		p = null;
-	}
-
-	function onInit () {
-		//在游戏开始0.0秒后再调用
-		trigger tr = CreateTrigger();
-		TriggerRegisterTimerEventSingle(tr,0.5);
-		TriggerAddCondition(tr,Condition(function (){
-			BJDebugMsg("[ItemTransport] 单元测试已加载");
-			Init();
-			DestroyTrigger(GetTriggeringTrigger());
-		}));
-		tr = null;
-
-		UnitTestRegisterChatEvent(function () {
-			string str = GetEventPlayerChatString();
-			integer i = 1;
-
-			if (SubStringBJ(str,1,1) == "-") {
-				TTestActUTItemTransport1(SubStringBJ(str,2,StringLength(str)));
-				return;
-			}
-			if (str == "s1") TTestUTItemTransport1(GetTriggerPlayer());
-			else if(str == "s2") TTestUTItemTransport2(GetTriggerPlayer());
-			else if(str == "s3") TTestUTItemTransport3(GetTriggerPlayer());
-			else if(str == "s4") TTestUTItemTransport4(GetTriggerPlayer());
-			else if(str == "s5") TTestUTItemTransport5(GetTriggerPlayer());
-			else if(str == "s6") TTestUTItemTransport6(GetTriggerPlayer());
-			else if(str == "s7") TTestUTItemTransport7(GetTriggerPlayer());
-			else if(str == "s8") TTestUTItemTransport8(GetTriggerPlayer());
-			else if(str == "s9") TTestUTItemTransport9(GetTriggerPlayer());
-			else if(str == "s10") TTestUTItemTransport10(GetTriggerPlayer());
-		});
-
-	}
-
+    private function onInit() {
+        UnitTestAutoTimer(1.0, 0., function start, null);
+#ifdef TRANSPORT_LEGACY
+        UnitTestAutoTimer(2.0, 1.0, function() {
+            if (GetLocalPlayer() == Player(0)) {
+                KKCommandButtonClick(DzFrameGetItemBarButton(0), 4);
+                KKCommandButtonClick(DzFrameGetItemBarButton(0), 4);
+            }
+        }, function() {
+            check(calls == 1 && lastSlot == 1, "legacy native double right");
+            Trace("[NativeBag] DONE");
+        });
+#else
+        UnitTestAutoTimer(2., 0.3, function() {
+            check(calls == 0, "drag back and foreign proof ignored");
+            itemTransport.confirmDoubleClick(Player(0), hero, 1, itemTransport.revision(hero));
+            sameSlot(1);
+        }, function() {
+            check(calls == 1 && lastSlot == 1, "proof before native event slot one");
+            sameSlot(7);
+        });
+        UnitTestAutoTimer(2.5, 0.2, function() {
+            itemTransport.confirmDoubleClick(Player(0), hero, 7, itemTransport.revision(hero));
+        }, function() {
+            check(calls == 2 && lastSlot == 7, "native event before proof slot seven");
+            expected = itemTransport.revision(hero);
+            itemTransport.setSuppress(hero, true);
+            itemTransport.setSuppress(hero, true);
+            itemTransport.setSuppress(hero, false);
+            check(itemTransport.isSuppressed(hero), "nested suppression");
+            itemTransport.confirmDoubleClick(Player(0), hero, 7, itemTransport.revision(hero));
+            sameSlot(7);
+            itemTransport.setSuppress(hero, false);
+        });
+        UnitTestAutoTimer(3., 1., function() {
+            check(calls == 2 && !itemTransport.isSuppressed(hero), "sort suppressed");
+            sameSlot(7);
+            itemTransport.confirmDoubleClick(Player(0), hero, 7, expected);
+        }, function() {
+            check(calls == 2, "expired revision ignored");
+            sameSlot(1);
+            itemTransport.confirmDoubleClick(Player(0), hero, 1, itemTransport.revision(hero));
+            UnitRemoveItem(hero, gear);
+            UnitAddItem(hero, CreateItem('rat6', 0., 0.));
+        });
+        UnitTestAutoTimer(4.5, 0., function() {
+            check(calls == 2, "same type replacement rejected");
+            Trace("[NativeBag] DONE");
+        }, null);
+#endif
+    }
 }
 //! endzinc
-
 #endif

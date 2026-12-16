@@ -57,6 +57,9 @@ library ItemBtns requires Hardware,UIHashTable,Icon,UILayer,UnitSelect {
             return argsPos;
         }
 
+        // 只供本地鼠标输入使用，避免 SIMPLEBUTTON 焦点仍停留在上一个控件。
+        static method getHoverPos() -> integer { return currentHoverPos; }
+
         // 手动触发指定位置的leave和enter事件
         static method triggerLeaveEnter() {
             if (currentHoverPos < 1 || currentHoverPos > 6) { return; }
@@ -160,6 +163,7 @@ library ItemBtns requires Hardware,UIHashTable,Icon,UILayer,UnitSelect {
             integer i;
             uiBtn btn;
             for(1 <= i <= 6) {
+                lastItems[i] = null;
                 slot[i] = DzFrameGetItemBarButton(i - 1);
                 btn = uiBtn.bindCreated(slot[i]);
                 btn.spEnter(function(integer frame) {
