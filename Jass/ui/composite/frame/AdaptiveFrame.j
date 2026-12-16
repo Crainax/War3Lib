@@ -21,6 +21,9 @@ library AdaptiveFrame requires FrameCoordinates, FrameTheme, FrameNineSlice, UIB
         private frameNineSlice skin;
         private uiImage content;
         uiEvent closed; // 本地关闭通知，参数为实例；程序 show(false) 不触发。
+        uiEvent closeEnter; // 可选的本地悬停提示，参数为关闭按钮帧
+        uiEvent closeLeave; // 配对撤销提示，隐藏和销毁也会补发
+        private boolean overClose;
         uiText title;
         private uiImage left;
         private uiImage right;
@@ -110,8 +113,20 @@ library AdaptiveFrame requires FrameCoordinates, FrameTheme, FrameNineSlice, UIB
             if (dragIndex != 0) { dragHit.stopDrag().setDragPosition(frameCoordinates.centerCoordinate(skin.root.ui,true),frameCoordinates.centerCoordinate(skin.root.ui,false)); }
             return this;
         }
+        // 保留内置高亮，业务只借用关闭键作为提示来源。
+        private method hoverClose(boolean enter) {
+            if (overClose == enter) { return; }
+            overClose = enter;
+            if (enter) {
+                closeImage.setTexture(FrameTexture("close-hover"));
+                if (closeEnter != 0) { closeEnter.evaluate(closeHit.ui); }
+            } else {
+                closeImage.setTexture(FrameTexture("close"));
+                if (closeLeave != 0) { closeLeave.evaluate(closeHit.ui); }
+            }
+        }
         method show(boolean visible) -> thistype {
-            if (!visible) { dragHit.stopDrag(); }
+            if (!visible) { dragHit.stopDrag(); this.hoverClose(false); }
             skin.root.show(visible);
             return this;
         }
@@ -119,12 +134,12 @@ library AdaptiveFrame requires FrameCoordinates, FrameTheme, FrameNineSlice, UIB
         method getContentWidth() -> real { return skin.width - 0.028; }
         method getContentHeight() -> real { return skin.height - 0.054; }
         method setCloseVisible(boolean visible) -> thistype {
+            if (!visible) { this.hoverClose(false); }
             closeImage.setTexture(FrameTexture("close")).show(visible);
             closeHit.show(visible);
             return this;
         }
         private method close() {
-            closeImage.setTexture(FrameTexture("close"));
             this.show(false);
             if (closed != 0) { closed.evaluate(this); }
         }
@@ -158,6 +173,7 @@ library AdaptiveFrame requires FrameCoordinates, FrameTheme, FrameNineSlice, UIB
         // 固定标题可使用带透明通道的字形贴图；尺寸采用原图的字面宽高比。
         #if (CURRENT_BUILD_VERSION == VERSION_UNITTEST)
         static method testWindowResize() { thistype.windowResized(); }
+        method testCloseHover(boolean enter) -> integer { this.hoverClose(enter); return closeHit.ui; }
         method testCloseClick() { this.close(); }
         method testDragHit() -> integer { return dragHit.ui; }
         method testLeftDecoration() -> integer { return left.ui; }
@@ -207,15 +223,18 @@ library AdaptiveFrame requires FrameCoordinates, FrameTheme, FrameNineSlice, UIB
             rule = uiImage.create(skin.root.ui).setTexture(FrameTexture("rule")).setPoint(ANCHOR_TOP,skin.root.ui,ANCHOR_TOP,0,-0.038);
             closeImage = uiImage.create(skin.root.ui).setTexture(FrameTexture("close")).exReSize(0.022,0.022)
                 .exRePoint(ANCHOR_RIGHT,skin.root.ui,ANCHOR_TOPRIGHT,-0.008,-0.019);
+            closeEnter = 0;
+            closeLeave = 0;
+            overClose = false;
             closeHit = uiBtn.createBlank(skin.root.ui).setAllPoint(closeImage.ui);
             // 保留旧版原生事件语义；sp* 会额外修改共享鼠标状态及销毁时补发 leave。
             uiHashTable(closeHit.ui).eventdata.bind(this);
             closeHit.onEnter(function() {
                 thistype panel = uiHashTable(DzGetTriggerUIEventFrame()).eventdata.get();
-                panel.closeImage.setTexture(FrameTexture("close-hover"));
+                panel.hoverClose(true);
             }).onLeave(function() {
                 thistype panel = uiHashTable(DzGetTriggerUIEventFrame()).eventdata.get();
-                panel.closeImage.setTexture(FrameTexture("close"));
+                panel.hoverClose(false);
             }).onClick(function() {
                 thistype panel = uiHashTable(DzGetTriggerUIEventFrame()).eventdata.get();
                 panel.close();
@@ -228,6 +247,9 @@ library AdaptiveFrame requires FrameCoordinates, FrameTheme, FrameNineSlice, UIB
             return this.setSize(w,h);
         }
         method onDestroy() {
+            this.hoverClose(false);
+            closeEnter = 0;
+            closeLeave = 0;
             this.setDraggable(false);
             dragHit.destroy();
             dragHit = 0;

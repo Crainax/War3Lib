@@ -1,11 +1,13 @@
 #ifndef ItemOverlapIncluded
 #define ItemOverlapIncluded
 
+#include "Crainax/core/table/Hash_ItemDefine.j"
+
 //! zinc
 /*
 物品叠加系统
 */
-library ItemOverlap  {
+library ItemOverlap requires HashTable {
 
     public struct itemOverlap [] {
 
@@ -41,25 +43,26 @@ library ItemOverlap  {
             }
             TriggerAddCondition(tr, Condition(function () {
                 unit u; item it; integer typeId; integer idx;
-                integer i; item slotItem; integer cur; integer add; integer slotType;
+                integer i; integer n; item slotItem; integer cur; integer add; integer slotType;
                 player p;
 
                 u = GetManipulatingUnit();
                 it = GetManipulatedItem();
-                if (u == null || it == null || GetItemType(it) != ITEM_TYPE_CHARGED) {
-                    u = null; it = null;
+                if (u == null || it == null || GetItemType(it) != ITEM_TYPE_CHARGED
+                    || LoadBoolean(HASH_ITEM, GetHandleId(it), HASH_KEY_ITEM_HIDDEN_STORAGE)) {
+                    u = null; it = null; return;
                 }
 
                 p = GetOwningPlayer(u);
                 // 只有属于中立被动玩家或当前玩家的物品才能叠加
                 if (GetItemPlayer(it) != Player(PLAYER_NEUTRAL_PASSIVE) && GetItemPlayer(it) != p) {
-                    u = null; it = null; p = null;
+                    u = null; it = null; p = null; return;
                 }
 
                 typeId = GetItemTypeId(it);
                 idx = itemOverlap.findIndexByType(typeId);
                 if (idx == 0) {
-                    u = null; it = null; p = null;
+                    u = null; it = null; p = null; return;
                 }
 
                 // 新物品的层数（至少按 1 处理）
@@ -67,7 +70,8 @@ library ItemOverlap  {
                 if (add <= 0) { add = 1; }
 
                 // 遍历背包，找到第一件同类物品并直接无限叠加
-                for (i = 0; i < 6; i += 1) {
+                n = UnitInventorySize(u);
+                for (i = 0; i < n; i += 1) {
                     slotItem = UnitItemInSlot(u, i);
                     if (slotItem != null && slotItem != it) {
                         slotType = GetItemTypeId(slotItem);
@@ -75,13 +79,13 @@ library ItemOverlap  {
                             cur = GetItemCharges(slotItem);
                             SetItemCharges(slotItem, cur + add);
                             RemoveItem(it);
-                            it = null; u = null; p = null;
+                            slotItem = null; it = null; u = null; p = null; return;
                         }
                     }
                 }
 
                 // 背包没有同类物品，保持新物品不变
-                it = null; u = null;
+                slotItem = null; it = null; u = null; p = null;
 
             }));
             tr = null;

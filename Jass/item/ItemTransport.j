@@ -1,164 +1,233 @@
 #ifndef ItemTransportIncluded
 #define ItemTransportIncluded
 
+#include "Crainax/core/table/Hash_UnitDefine.j"
+
 //! zinc
 /*
-====================================
-物品双击传送功能模块 (ItemTransport)
-====================================
+物品栏双击转移协议。库只投递经过复核的同步事件，不移动物品。
+两种模式均使用 1 基槽号。所有客户端应按相同顺序注册。每名玩家同时保留一份候选。
+旧图只需 registerCallBack 和 registerEvent，按原生命令识别同格操作，下一拍检查实物。
+托管图使用 KK 同格事件和来自同步通道的双击意图，允许到达顺序不同，配对窗口为 0.65 秒。
+换位、拾取、卸下、使用或开始批量操作时版本失效。重入和未配对的回拖不投递。
 
-功能描述：
-监听单位的物品栏双击事件，当玩家双击装备物品时触发自定义回调处理
+示例（同步初始化和单位创建时）
+    // 托管图在 DzStartManageInventory 成功后先调用 itemTransport.enableManaged()
+    itemTransport.registerCallBack(function onTransfer);
+    itemTransport.registerEvent(hero);
+    itemTransport.registerEvent(pet);
+    // onTransfer 读取 getCallbackUnit()、getCallbackPosition() 和 getCallbackItem() 后处理业务。
 
-核心机制：
-- 监听 EVENT_UNIT_ISSUED_TARGET_ORDER 事件
-- 检测订单 ID 范围 852002-852007（对应物品栏位置 1-6）
-- 使用定时器延迟处理，避免事件冲突
-- 提供回调机制，允许外部注册处理逻辑
-
-====================================
-API 接口文档
-====================================
-
-1. 注册单位事件
-itemTransport.registerEvent(unit u)
-描述：为指定单位注册物品双击监听事件
-参数：u - 需要监听的单位
-用法：itemTransport.registerEvent(GetTriggerUnit());
-
-2. 注册回调处理
-itemTransport.registerCallBack(code func)
-描述：注册物品双击时的回调处理函数
-参数：func - 回调函数代码
-用法：itemTransport.registerCallBack(function YourCallbackFunction);
-
-3. 获取回调参数（仅在回调函数内使用）
-itemTransport.getCallbackUnit() -> unit
-描述：获取触发双击事件的单位
-返回：触发事件的单位
-
-itemTransport.getCallbackPosition() -> integer
-描述：获取被双击物品在物品栏中的位置
-返回：位置索引（1-6）
-
-itemTransport.getCallbackItem() -> item
-描述：获取被双击的物品
-返回：物品句柄
-
-====================================
-使用示例
-====================================
-
-// 1. 为英雄注册双击事件
-itemTransport.registerEvent(hero);
-
-// 2. 注册回调处理
-itemTransport.registerCallBack(function (){
-    unit u = itemTransport.getCallbackUnit();
-    integer pos = itemTransport.getCallbackPosition();
-    item it = itemTransport.getCallbackItem();
-
-    BJDebugMsg("单位 " + GetUnitName(u) + " 双击了位置 " + I2S(pos) + " 的物品");
-
-    // 你的处理逻辑...
-
-    u = null;
-    it = null;
-
-});
-
-====================================
-技术实现细节
-====================================
-
-- 使用静态成员变量传递回调参数，避免哈希表键冲突
-- 回调参数在执行完毕后自动清理（置 null/0）
-- 定时器资源管理：创建->使用->暂停->销毁->置null
-- 句柄泄漏防护：所有句柄类型变量在使用完毕后置 null
-
+托管图在本地第二次右键后发送槽号和当时的 revision(u)，由同步接收端解析所属单位。
+    itemTransport.confirmDoubleClick(sender, u, slot, rev);
+程序批量换位必须成对调用，允许嵌套。
+    itemTransport.setSuppress(u, true);
+    // 执行同步换位
+    itemTransport.setSuppress(u, false);
+本模块不读取本地鼠标、选择、UI、帧时钟或跨端句柄数值。
 */
-library ItemTransport {
+library ItemTransport requires HashTable, UnitHashTable {
 
     public struct itemTransport [] {
+        private static trigger trMain = null; // 两种模式共用的命令或换位监听器
+        private static trigger callback = null; // 同步转移订阅者列表
+        private static unit uArgs = null; // 派发中的持有者，兼作重入锁
+        private static integer posArgs = 0; // 当前回调的 1 基槽号
+        private static item itArgs = null; // 派发前核实的实物
 
-        private static trigger trMain   = null;  //右键事件
-        private static trigger callback = null;  //回调触发器
-        private static unit    uArgs    = null;  //回调参数
-        private static integer posArgs  = 0;     //回调参数
-        private static item    itArgs   = null;  //回调参数
+        private static boolean managed = false; // 首次注册单位前决定监听模式
+        private static integer serial = 0; // 全局同步递增的背包版本
+        private static timer deadline[]; // 按玩家槽位复用的超时或延后派发计时器
+        private static unit source[]; // 候选来源单位
+        private static integer position[]; // 候选所在的 1 基槽号
+        private static item cargo[]; // 两次信号必须指向的同一实物
+        private static integer stamp[]; // 记录候选时的背包版本
+        private static integer signal[]; // 0 空闲，1 同格，2 双击意图，3 配对完成
 
-        //操作物品的接口
-        public static method registerEvent (unit u) {
-            if (trMain == null) {
-                trMain = CreateTrigger();
-                TriggerAddCondition(trMain, Condition(function () { //双击装备后  宠物<->英雄间移动
-                    integer i;
-                    integer pos = 0;
-                    timer t;
-                    if (GetIssuedOrderId() >= 852002 && GetIssuedOrderId() <= 852007) {
-                        for (1 <= i <= 6) {
-                            if (UnitItemInSlotBJ(GetTriggerUnit(),i) == GetOrderTargetItem()) {
-                                pos = i;
-                                break;
-                            }
-                        }
-                        if (pos > 0) {
-                            t = CreateTimer();
-                            SaveInteger(HASH_TIMER,GetHandleId(t),1,pos);
-                            SaveItemHandle(HASH_TIMER,GetHandleId(t),2,GetOrderTargetItem());
-                            SaveUnitHandle(HASH_TIMER,GetHandleId(t),3,GetTriggerUnit());
-                            TimerStart(t,0.0,false,function (){
-                                timer t = GetExpiredTimer();
-                                integer id = GetHandleId(t);
-                                integer pos = LoadInteger(HASH_TIMER,id,1);
-                                item it = LoadItemHandle(HASH_TIMER,id,2);
-                                unit u = LoadUnitHandle(HASH_TIMER,id,3);
-
-                                if (UnitItemInSlotBJ(u,pos) == it) {
-                                    //触发回调
-                                    if (callback != null) {
-                                        uArgs = u; //回调参数
-                                        posArgs = pos; //回调参数
-                                        itArgs = it; //回调参数
-                                        TriggerEvaluate(callback);
-                                        uArgs = null;
-                                        posArgs = 0;
-                                        itArgs = null;
-                                    }
-                                }
-
-                                PauseTimer(t);
-                                FlushChildHashtable(HASH_TIMER,id);
-                                DestroyTimer(t);
-                                u = null;
-                                it = null;
-                                t = null;
-                            });
-                            t = null;
-                        }
-                    }
-                }));
-            }
-
-            TriggerRegisterUnitEvent(trMain,u,EVENT_UNIT_ISSUED_TARGET_ORDER);
-        }
-
-        //触发右键双击事件
+        // 同步追加监听器，回调内读取下列三项参数。
         static method registerCallBack(code func) {
-            if (callback == null) {
-                callback = CreateTrigger();
-            }
+            if (callback == null) { callback = CreateTrigger(); }
             TriggerAddCondition(callback, Condition(func));
         }
-        //触发的单位
-        static method getCallbackUnit () -> unit { return uArgs;}
-        //触发的位置
-        static method getCallbackPosition () -> integer { return posArgs;}
-        //触发的物品
-        static method getCallbackItem () -> item { return itArgs;}
+        // 只在回调期间返回持有者。
+        static method getCallbackUnit() -> unit { return uArgs; }
+        // 返回事件槽号，回调外为零。
+        static method getCallbackPosition() -> integer { return posArgs; }
+        // 返回复核通过的物品，回调外为空。
+        static method getCallbackItem() -> item { return itArgs; }
 
+        // 同步复核当前槽位后通知订阅者，期间拒绝重入。
+        private static method dispatch(unit u, integer pos, item it) {
+            if (callback == null || uArgs != null || GetUnitTypeId(u) == 0 || GetItemTypeId(it) == 0
+                || pos < 1 || pos > UnitInventorySize(u) || UnitItemInSlot(u, pos - 1) != it) { return; }
+            uArgs = u;
+            posArgs = pos;
+            itArgs = it;
+            TriggerEvaluate(callback);
+            uArgs = null;
+            posArgs = 0;
+            itArgs = null;
+        }
+
+        // 哈希仅以句柄查本机记录，网络只传同步递增的版本。
+        // 只读同步版本，未托管或未登记时返回零。
+        static method revision(unit u) -> integer {
+            if (!managed || u == null || GetUnitTypeId(u) == 0) { return 0; }
+            return LoadInteger(HASH_UNIT, GetHandleId(u), KEY_UNIT_TRANSPORT_REVISION);
+        }
+
+        // 同步更新持有者版本，使在途请求失效。
+        private static method bump(unit u) {
+            serial += 1;
+            SaveInteger(HASH_UNIT, GetHandleId(u), KEY_UNIT_TRANSPORT_REVISION, serial);
+        }
+
+        // 只读单位级嵌套抑制深度。
+        static method isSuppressed(unit u) -> boolean {
+            return managed && LoadInteger(HASH_UNIT, GetHandleId(u), KEY_UNIT_TRANSPORT_DEPTH) > 0;
+        }
+
+        // 按单位嵌套，整理不会吞掉其他玩家的请求。开始时使排队中的旧意图失效。
+        // 同步批量操作入口和出口配对调用，首次进入即换版本。
+        static method setSuppress(unit u, boolean value) {
+            integer depth;
+            if (revision(u) == 0) { return; }
+            depth = LoadInteger(HASH_UNIT, GetHandleId(u), KEY_UNIT_TRANSPORT_DEPTH);
+            if (value) {
+                if (depth == 0) { bump(u); }
+                depth += 1;
+            } else if (depth > 0) { depth -= 1; }
+            SaveInteger(HASH_UNIT, GetHandleId(u), KEY_UNIT_TRANSPORT_DEPTH, depth);
+        }
+
+        // 计时到期先清空候选，再派发仍匹配的同步请求。
+        private static method resolve() {
+            integer pid = LoadInteger(HASH_TIMER, GetHandleId(GetExpiredTimer()), 1);
+            unit u = source[pid];
+            item it = cargo[pid];
+            integer pos = position[pid];
+            boolean ready = signal[pid] == 3 && revision(u) == stamp[pid] && !isSuppressed(u)
+                && GetOwningPlayer(u) == Player(pid);
+            source[pid] = null;
+            cargo[pid] = null;
+            position[pid] = 0;
+            stamp[pid] = 0;
+            signal[pid] = 0;
+            if (ready) { dispatch(u, pos, it); }
+            u = null;
+            it = null;
+        }
+
+        // 仅接收调用方已核实的非零版本和未抑制的同步信号。
+        private static method accept(unit u, integer pos, integer kind, integer rev) {
+            integer pid;
+            item it;
+            if (uArgs != null || pos < 1 || pos > UnitInventorySize(u)) { return; }
+            pid = GetPlayerId(GetOwningPlayer(u));
+            if (pid < 0 || pid >= MAX_PLAYER_COUNT || signal[pid] == 3) { return; }
+            it = UnitItemInSlot(u, pos - 1);
+            if (it == null) { return; }
+            if (source[pid] == u && position[pid] == pos && cargo[pid] == it && stamp[pid] == rev
+                && signal[pid] != kind && signal[pid] > 0) {
+                signal[pid] = 3;
+                TimerStart(deadline[pid], 0.0, false, function thistype.resolve);
+            } else {
+                source[pid] = u;
+                position[pid] = pos;
+                cargo[pid] = it;
+                stamp[pid] = rev;
+                signal[pid] = kind;
+                TimerStart(deadline[pid], 0.65, false, function thistype.resolve);
+            }
+            it = null;
+        }
+
+        // 仅在同步接收端调用。rev 必须来自右键输入时的 revision(u)。
+        static method confirmDoubleClick(player sender, unit u, integer pos, integer rev) {
+            if (sender == null || rev <= 0 || revision(u) != rev || isSuppressed(u) || GetOwningPlayer(u) != sender) { return; }
+            accept(u, pos, 2, rev);
+        }
+
+        // 托管成功后同步安装全局监听，必须早于首次单位注册。
+        static method enableManaged() {
+            integer i;
+            trigger changed;
+            if (managed || trMain != null) { return; }
+            managed = true;
+            trMain = CreateTrigger();
+            changed = CreateTrigger();
+            for (0 <= i < MAX_PLAYER_COUNT) {
+                source[i] = null;
+                cargo[i] = null;
+                position[i] = 0;
+                stamp[i] = 0;
+                signal[i] = 0;
+                deadline[i] = CreateTimer();
+                SaveInteger(HASH_TIMER, GetHandleId(deadline[i]), 1, i);
+                DzTriggerRegisterPlayerUnitSwapItemSlotEvent(trMain, Player(i));
+                TriggerRegisterPlayerUnitEvent(changed, Player(i), EVENT_PLAYER_UNIT_PICKUP_ITEM, null);
+                TriggerRegisterPlayerUnitEvent(changed, Player(i), EVENT_PLAYER_UNIT_DROP_ITEM, null);
+                TriggerRegisterPlayerUnitEvent(changed, Player(i), EVENT_PLAYER_UNIT_USE_ITEM, null);
+            }
+            TriggerAddCondition(changed, Condition(function() {
+                unit u = GetTriggerUnit();
+                if (revision(u) != 0) { bump(u); }
+                u = null;
+            }));
+            TriggerAddCondition(trMain, Condition(function() {
+                unit u = GetTriggerUnit();
+                integer fromSlot = DzGetSwapItemSlotEventFromSlotID();
+                integer rev = revision(u);
+                if (rev > 0 && !isSuppressed(u)) {
+                    if (fromSlot == DzGetSwapItemSlotEventToSlotID()) { accept(u, fromSlot + 1, 1, rev); }
+                    else { bump(u); }
+                }
+                u = null;
+            }));
+            changed = null;
+        }
+
+        // 旧图按 dropitem 命令基准解出槽号，延后至原生命令完成再核实。
+        private static method legacyOrder() {
+            unit u = GetTriggerUnit();
+            item it = GetOrderTargetItem();
+            integer pos = GetIssuedOrderId() - OrderId("dropitem");
+            timer t;
+            if (it != null && pos > 0 && pos <= UnitInventorySize(u) && UnitItemInSlot(u, pos - 1) == it) {
+                t = CreateTimer();
+                SaveInteger(HASH_TIMER, GetHandleId(t), 1, pos);
+                SaveItemHandle(HASH_TIMER, GetHandleId(t), 2, it);
+                SaveUnitHandle(HASH_TIMER, GetHandleId(t), 3, u);
+                TimerStart(t, 0.0, false, function() {
+                    timer expired = GetExpiredTimer();
+                    integer id = GetHandleId(expired);
+                    dispatch(LoadUnitHandle(HASH_TIMER, id, 3), LoadInteger(HASH_TIMER, id, 1), LoadItemHandle(HASH_TIMER, id, 2));
+                    FlushChildHashtable(HASH_TIMER, id);
+                    PauseTimer(expired);
+                    DestroyTimer(expired);
+                    expired = null;
+                });
+                t = null;
+            }
+            u = null;
+            it = null;
+        }
+
+        // 同步登记持有者，托管时分配新版本，旧图安装单位监听。
+        static method registerEvent(unit u) {
+            if (u == null) { return; }
+            if (managed) {
+                SaveInteger(HASH_UNIT, GetHandleId(u), KEY_UNIT_TRANSPORT_DEPTH, 0);
+                bump(u);
+                return;
+            }
+            if (trMain == null) {
+                trMain = CreateTrigger();
+                TriggerAddCondition(trMain, Condition(function thistype.legacyOrder));
+            }
+            TriggerRegisterUnitEvent(trMain, u, EVENT_UNIT_ISSUED_TARGET_ORDER);
+        }
     }
 }
-
 //! endzinc
 #endif
