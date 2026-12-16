@@ -1,6 +1,7 @@
 #ifndef AdaptiveFrameIncluded
 #define AdaptiveFrameIncluded
 #include "Crainax/ui/constants/UIConstants.j"
+#include "Crainax/core/table/Hash_UIDefine.j"
 //! zinc
 //# dependency:resource/ui/frame/shell0.blp
 //# dependency:resource/ui/frame/shell1.blp
@@ -17,6 +18,20 @@
 //# dependency:resource/ui/frame/close.blp
 //# dependency:resource/ui/frame/close-hover.blp
 library AdaptiveFrame requires FrameCoordinates, FrameTheme, FrameNineSlice, UIButton, UIExtendDrag, UIExtendEvent, UIImage, UIText, UIExtendResize, UIHashTable {
+    // 仅在本地按下时检查内框。抓取成功后沿用原拖动器，跨过内框也不松手。
+    private function tryPanelDrag(integer hit, real x, real y) {
+        integer area = uiHashTable(hit).eventdata.get();
+        if (area != 0 && DzFrameIsVisible(area)
+            && RAbsBJ(x - frameCoordinates.centerCoordinate(area,true)) <= DzFrameGetWidth(area)*0.5
+            && RAbsBJ(y - frameCoordinates.centerCoordinate(area,false)) <= DzFrameGetHeight(area)*0.5) { return; }
+        uiDragger.begin(hit);
+    }
+
+    // 原生物品按钮有时与底层面板共用鼠标焦点，按实际指针坐标判断起点。
+    private function panelDragDown(integer hit) {
+        tryPanelDrag(hit,hardware.getMouseX(),hardware.getMouseY());
+    }
+
     public struct adaptiveFrame {
         private frameNineSlice skin;
         private uiImage content;
@@ -77,10 +92,17 @@ library AdaptiveFrame requires FrameCoordinates, FrameTheme, FrameNineSlice, UIB
             }
             return this;
         }
+        // 借用随面板布局的内框，传零恢复整框拖动。独立销毁内框前应先解除绑定。
+        method setDragExclusion(integer area) -> thistype {
+            uiHashTable(dragHit.ui).eventdata.bind(area);
+            if (dragIndex != 0) { dragHit.exLeftDown(uiEvent.panelDragDown); }
+            return this;
+        }
         method setDraggable(boolean enabled) -> thistype {
             if (enabled && dragIndex == 0) {
                 this.updateBounds();
                 dragHit.enableDragAt(skin.root.ui,this.getDragX(),this.getDragY(),minX,maxX,minY,maxY).show(true);
+                if (uiHashTable(dragHit.ui).eventdata.get() != 0) { dragHit.exLeftDown(uiEvent.panelDragDown); }
                 dragCount += 1;
                 dragIndex = dragCount;
                 draggablePanels[dragIndex] = this;
@@ -91,6 +113,9 @@ library AdaptiveFrame requires FrameCoordinates, FrameTheme, FrameNineSlice, UIB
                 dragCount -= 1;
                 dragIndex = 0;
                 dragHit.disableDrag().show(false);
+                if (LoadInteger(HASH_UI,dragHit.ui,HASH_KEY_UI_EXTEND_EVENT_LEFT_DOWN) == uiEvent.panelDragDown) {
+                    RemoveSavedInteger(HASH_UI,dragHit.ui,HASH_KEY_UI_EXTEND_EVENT_LEFT_DOWN);
+                }
             }
             return this;
         }
@@ -176,6 +201,8 @@ library AdaptiveFrame requires FrameCoordinates, FrameTheme, FrameNineSlice, UIB
         method testCloseHover(boolean enter) -> integer { this.hoverClose(enter); return closeHit.ui; }
         method testCloseClick() { this.close(); }
         method testDragHit() -> integer { return dragHit.ui; }
+        // 测试模拟底层热区收到按下事件，沿用正式的起点过滤。
+        method testDragDown(real x, real y) { tryPanelDrag(dragHit.ui,x,y); }
         method testLeftDecoration() -> integer { return left.ui; }
         method testRightDecoration() -> integer { return right.ui; }
         method testTitleViewport() -> integer { return titleViewport.ui; }

@@ -542,6 +542,24 @@ library UTAdaptiveFrame requires AdaptiveFrame, FrameInset, FrameButton, FramePr
         panel.setDragPosition(1,-1);
         assert.Real(panel.getDragX(),0.50,"[drag] window resize preserves custom bounds");
         panel.setDragPosition(0.4,0.34);
+        panel.setDragExclusion(panel.getContentRoot().ui);
+        assert.Boolean(LoadInteger(HASH_UI,hit,HASH_KEY_UI_EXTEND_EVENT_LEFT_DOWN)!=down,"[drag] filtered handler installed");
+        panel.testDragDown(0.4,0.34);
+        assert.Integer(uiDragger.draggingFrame,0,"[drag] content cannot grab panel");
+        panel.testDragDown(0.4,0.44);
+        assert.Integer(uiDragger.draggingFrame,hit,"[drag] title can grab panel");
+        uiDragger.moveMouse(0.38+uiDragger.grabOffsetX,0.32+uiDragger.grabOffsetY);
+        assert.Real(panel.getDragX(),0.38,"[drag] move continues across content");
+        uiDragger.releaseMouse();
+        panel.setDraggable(false).setDraggable(true);
+        assert.Boolean(LoadInteger(HASH_UI,hit,HASH_KEY_UI_EXTEND_EVENT_LEFT_DOWN)!=down,"[drag] exclusion survives re-enable");
+        panel.testDragDown(0.38,0.32);
+        assert.Integer(uiDragger.draggingFrame,0,"[drag] moved content stays excluded");
+        panel.setDragExclusion(0);
+        panel.testDragDown(0.38,0.32);
+        assert.Integer(uiDragger.draggingFrame,hit,"[drag] clear exclusion restores full hit");
+        uiDragger.releaseMouse();
+        panel.setDragPosition(0.4,0.34);
         assert.Integer(uiDragger.size,baselineDrags + 1,"[drag] exactly one dragger");
     }
     private integer baselineIds;

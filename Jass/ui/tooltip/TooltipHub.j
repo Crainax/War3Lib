@@ -8,6 +8,8 @@
 library TooltipHub requires TooltipV2, Hardware, FrameCoordinates {
     public struct tipUI [] {
         private static constant real BELOW_GAP = 0.005; // 下方提示与参照帧的垂直间距
+        private static constant integer PANEL_ICON = 5; // 按面板所在半屏向内贴图标
+        private static constant real ICON_GAP = 0.002; // 图标边缘与整组卡片的逻辑间距
         private static tooltipV2 pool[];              // 按需分配的三个复用槽
         private static tooltipV2 active[];            // 本次提交的有序卡片
         private static boolean selected[];            // 本轮已借出的槽位
@@ -31,7 +33,7 @@ library TooltipHub requires TooltipV2, Hardware, FrameCoordinates {
         private static real gap = 0.012;              // 卡片与参照物的逻辑间距
         private static real totalWidth = 0;           // 最近一次布局的卡组总宽
         private static real totalHeight = 0;          // 最近一次布局的卡组总高
-        private static integer placement = 0;         // 0 默认，1 近控件，2 按钮侧边居中，3 固定，4 正下方居中
+        private static integer placement = 0;         // 0 默认，1 近控件，2 按钮侧边居中，3 固定，4 正下方居中，5 面板图标内侧
         private static integer nearFrame = 0;         // 当前参照帧
         private static integer nearPanel = 0;         // 需要避让的面板
         private static boolean above = false;         // 近控件模式优先置于上方
@@ -121,6 +123,10 @@ library TooltipHub requires TooltipV2, Hardware, FrameCoordinates {
         static method placeNearFrameSide(integer frame) {
             placeNearFrame(frame,false); placement = 2;
         }
+        // 本地借用图标和面板帧。面板决定左右，图标决定锚点，允许整组越过屏幕边缘。
+        static method placeBesidePanelIcon(integer frame, integer panel) {
+            nearFrame = frame; nearPanel = panel; placement = PANEL_ICON; dirty = true;
+        }
         // 提示顶边距参照帧底边 0.005，整组水平居中并夹紧在屏幕内，同时避让原生提示。
         static method placeBelowFrame(integer frame) {
             placeNearFrame(frame,false); placement = 4; topAligned = true;
@@ -130,9 +136,10 @@ library TooltipHub requires TooltipV2, Hardware, FrameCoordinates {
             integer i;
             boolean sameRegion = placement == shownPlacement;
             if (placement == 1 || placement == 2 || placement == 4) { sameRegion = sameRegion && ((nearPanel != 0 && nearPanel == shownPanel) || nearFrame == shownFrame); }
+            else if (placement == PANEL_ICON) { sameRegion = sameRegion && nearFrame == shownFrame && nearPanel == shownPanel; }
             else if (placement == 3) { sameRegion = sameRegion && x == shownX && y == shownY && topAligned == shownTop; }
             if (!building) { return; }
-            if (placement == 4 && nearFrame == 0) { hideAll(); return; }
+            if ((placement == 4 && nearFrame == 0) || (placement == PANEL_ICON && (nearFrame == 0 || nearPanel == 0))) { hideAll(); return; }
             size = 0;
             for (0 <= i < 3) {
                 if (selected[i]) {
@@ -144,7 +151,7 @@ library TooltipHub requires TooltipV2, Hardware, FrameCoordinates {
             }
             building = false;
             if (size == 0 || error != 0) { hideAll(); return; }
-            nativeAvoid(placement == 0 || placement == 4); dirty = true;
+            nativeAvoid(placement == 0 || placement == 4 || placement == PANEL_ICON); dirty = true;
         }
         // 单卡便捷入口；返回的槽位可继续设置副标题、页脚等，提交会合并到下一帧。
         static method showTitle(integer source, string title) -> tooltipV2 {
@@ -198,7 +205,7 @@ library TooltipHub requires TooltipV2, Hardware, FrameCoordinates {
                 w += gx+RMaxBJ(active[1].layoutWidth(),active[2].layoutWidth());
                 h = RMaxBJ(h,active[1].layoutHeight()+gap+active[2].layoutHeight());
             }
-            if (w > 0.78 || h > 0.58) { error = 3; hideAll(); return true; }
+            if (placement != PANEL_ICON && (w > 0.78 || h > 0.58)) { error = 3; hideAll(); return true; }
             totalWidth = w; totalHeight = h;
             right = x; bottom = y;
             if (topAligned) { bottom = y-h; }
@@ -206,7 +213,7 @@ library TooltipHub requires TooltipV2, Hardware, FrameCoordinates {
                 if (nearFrame == 0) { hideAll(); return true; }
                 right = frameCoordinates.centerRealCoordinate(nearFrame,true) + w*0.5;
                 bottom = frameCoordinates.centerRealCoordinate(nearFrame,false) - DzFrameGetRealHeight(nearFrame)*0.5 - BELOW_GAP - h;
-            } else if (placement == 2) {
+            } else if (placement == 2 || placement == PANEL_ICON) {
                 if (nearFrame != 0) {
                     cx = frameCoordinates.centerRealCoordinate(nearFrame,true);
                     cy = frameCoordinates.centerRealCoordinate(nearFrame,false);
@@ -214,7 +221,11 @@ library TooltipHub requires TooltipV2, Hardware, FrameCoordinates {
                 } else {
                     cx = hardware.getMouseX(); cy = hardware.getMouseY(); fw = 0;
                 }
-                if (cx < 0.4) { right = cx-fw*0.5-gx; }
+                if (placement == PANEL_ICON) {
+                    // 先完成卡组测量，向右展开时以整组左边缘贴住图标。
+                    if (frameCoordinates.centerRealCoordinate(nearPanel,true) >= 0.4) { right = cx-fw*0.5-ICON_GAP*sx; }
+                    else { right = cx+fw*0.5+ICON_GAP*sx+w; }
+                } else if (cx < 0.4) { right = cx-fw*0.5-gx; }
                 else { right = cx+fw*0.5+gx+w; }
                 bottom = cy-h*0.5;
             } else if (placement == 1) {
@@ -248,7 +259,7 @@ library TooltipHub requires TooltipV2, Hardware, FrameCoordinates {
                     }
                 }
             }
-            if (placement != 2) {
+            if (placement != 2 && placement != PANEL_ICON) {
                 right = RMaxBJ(0.01+w,RMinBJ(0.79,right));
                 bottom = RMaxBJ(0.01,RMinBJ(0.59-h,bottom));
             }
@@ -266,7 +277,7 @@ library TooltipHub requires TooltipV2, Hardware, FrameCoordinates {
                 }
             }
             for (0 <= i < size) { active[i].show(true); }
-            nativeAvoid(placement == 0 || placement == 4);
+            nativeAvoid(placement == 0 || placement == 4 || placement == PANEL_ICON);
             shownPlacement = placement; shownFrame = nearFrame; shownPanel = nearPanel;
             shownX = x; shownY = y; shownTop = topAligned;
             seenRevision = tooltipV2.managedRevision; dirty = false;
