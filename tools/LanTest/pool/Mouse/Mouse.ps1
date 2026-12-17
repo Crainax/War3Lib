@@ -2,9 +2,10 @@
 function Read-PoolMousePlan([string]$Path,[int]$Count) {
     $file = Get-Item -LiteralPath $Path
     if ($file.Length -gt 256KB) { throw 'Mouse plan exceeds 256 KiB' }
-    $plan = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json -AsHashtable -Depth 6 -NoEnumerate
+    try { $plan = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json -AsHashtable -Depth 6 -NoEnumerate -ErrorAction Stop }
+    catch { throw 'Invalid input plan JSON' }
     if ($plan -isnot [Collections.IDictionary] -or
-        @($plan.Keys | Where-Object { $_ -cnotin 'units','readyPattern','loadDelayMs','steps' }).Count -or
+        @($plan.psbase.Keys | Where-Object { $_ -cnotin 'units','readyPattern','loadDelayMs','steps' }).Count -or
         $plan.units -isnot [string] -or $plan.units -cnotin 'pixel','ratio','war3' -or
         $plan.steps -isnot [array] -or $plan.steps.Count -notin (1..256)) { throw 'Invalid mouse plan structure or units' }
     if ($plan.Contains('readyPattern') -eq $plan.Contains('loadDelayMs')) {
@@ -16,24 +17,72 @@ function Read-PoolMousePlan([string]$Path,[int]$Count) {
     } elseif ($plan.loadDelayMs -isnot [long] -or $plan.loadDelayMs -lt 0 -or $plan.loadDelayMs -gt 120000) {
         throw 'Invalid delay after host loading'
     }
+    $fields = @{
+        move  = 'x','y'
+        left  = 'x','y'
+        right = 'x','y'
+        drag  = 'x','y','toX','toY','segments','durationMs'
+        wheel = 'x','y','ticks','intervalMs'
+        key   = 'key','holdMs'
+        text  = 'text','intervalMs'
+    }
     foreach ($s in $plan.steps) {
-        if ($s -isnot [Collections.IDictionary] -or
-            @($s.Keys | Where-Object { $_ -cnotin 'action','slot','x','y','waitMs' }).Count -or
-            $s.action -isnot [string] -or $s.action -cnotin 'move','left','right' -or
-            $s.slot -isnot [long] -or $s.slot -lt 1 -or $s.slot -gt $Count) { throw 'Invalid mouse action or launch slot' }
-        foreach ($axis in 'x','y') {
+        if ($s -isnot [Collections.IDictionary] -or $s['action'] -isnot [string] -or
+            $s.action -cnotin $fields.Keys -or $s['slot'] -isnot [long] -or $s.slot -lt 1 -or $s.slot -gt $Count) {
+            throw 'Invalid input action or launch slot'
+        }
+        $argsForAction = $fields[$s.action]
+        $allowed = @('action','slot','waitMs') + $argsForAction
+        if (@($s.psbase.Keys | Where-Object { $_ -cnotin $allowed }).Count) { throw 'Invalid field for input action' }
+        foreach ($axis in 'x','y','toX','toY') {
+            if ($axis -cnotin $argsForAction) { continue }
             $v = $s[$axis]
+            $max = if ($axis -match 'x$') { 0.8 } else { 0.6 }
             if (($v -isnot [double] -and $v -isnot [long]) -or ![double]::IsFinite($v) -or $v -lt 0 -or
                 ($plan.units -eq 'pixel' -and ($v -isnot [long] -or $v -gt 32766)) -or
                 ($plan.units -eq 'ratio' -and $v -gt 1) -or
-                ($plan.units -eq 'war3' -and $v -gt @{x=0.8;y=0.6}[$axis])) { throw "Invalid $axis coordinate" }
+                ($plan.units -eq 'war3' -and $v -gt $max)) { throw "Invalid $axis coordinate" }
         }
-        if (!$s.Contains('waitMs')) { $s.waitMs = 250 }
-        if (($s.waitMs -isnot [long] -and $s.waitMs -isnot [int]) -or $s.waitMs -lt 0 -or $s.waitMs -gt 30000) {
-            throw 'Invalid post-action waitMs'
+        switch ($s.action) {
+            drag {
+                Set-PlanInteger $s segments 8 1 100
+                Set-PlanInteger $s durationMs 800 40 10000
+                if ($s.durationMs -lt 20*$s.segments) { throw 'Invalid drag duration. Allow at least 20 ms per segment.' }
+            }
+            wheel {
+                if ($s['ticks'] -isnot [long] -or !$s.ticks -or $s.ticks -lt -20 -or $s.ticks -gt 20) {
+                    throw 'Invalid wheel ticks'
+                }
+                Set-PlanInteger $s intervalMs 150 30 1000
+            }
+            key {
+                if ($s['key'] -isnot [string] -or $s.key -cnotmatch '\A[A-Za-z0-9]\z') { throw 'Invalid key. Use one ASCII letter or digit.' }
+                Set-PlanInteger $s holdMs 100 20 2000
+            }
+            text {
+                if ($s['text'] -isnot [string] -or $s.text -cnotmatch '\A[ -~]{1,128}\z') { throw 'Invalid text. Use 1-128 printable ASCII characters.' }
+                Set-PlanInteger $s intervalMs 70 10 500
+            }
         }
+        Set-PlanInteger $s waitMs 250 0 30000
     }
     return $plan
+}
+
+function Set-PlanInteger($Step,[string]$Field,[int]$Default,[int]$Minimum,[int]$Maximum) {
+    if (!$Step.Contains($Field)) { $Step[$Field] = $Default; return }
+    $value = $Step[$Field]
+    if ($value -isnot [long] -or $value -lt $Minimum -or $value -gt $Maximum) { throw "Invalid $Field" }
+}
+
+function Get-PoolInputSummary($Plan) {
+    # Only the caller's in-memory plan needs the test string and key values.
+    $copy = $Plan | ConvertTo-Json -Depth 6 | ConvertFrom-Json -AsHashtable
+    foreach ($step in $copy.steps) {
+        if ($step.action -eq 'text') { $step.text = "[redacted: $($step.text.Length) chars]" }
+        if ($step.action -eq 'key') { $step.key = '[redacted]' }
+    }
+    $copy | ConvertTo-Json -Depth 6
 }
 
 function Install-PoolMouse($State,$Manifest,$Plan) {
@@ -54,7 +103,7 @@ function Install-PoolMouse($State,$Manifest,$Plan) {
     if ((Test-Path -LiteralPath $dest) -or $text -match 'LanTestMouse\.dll' -or $text -notmatch '(?im)^\[Enable\]') {
         throw 'Existing or unknown mouse plugin configuration. Preserved.'
     }
-    $Plan | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath "$session/mouse-plan.json"
+    Get-PoolInputSummary $Plan | Set-Content -LiteralPath "$session/mouse-plan.json"
     [IO.File]::WriteAllBytes("$session/mouse-before.cfg",$before)
     $State.original = $before
     $State.binaryHash = (Get-FileHash -LiteralPath $binary).Hash
@@ -131,8 +180,11 @@ function Invoke-PoolMouse($Manifest,$Plan,[int]$Limit,[string]$Owner) {
             if ($proof -cne "$($client.pid) $desktop") { throw 'Mouse plugin identity mismatch' }
             $targets[$slot] = [LanTest.PrivateMouse]::new($desktop,$client.pid)
         }
-        $result = $targets[$slot].Execute($step.action,$Plan.units,$step.x,$step.y)
+        $remaining = $Limit*1000L - $clock.ElapsedMilliseconds - $step.waitMs
+        if ($remaining -le 0) { throw 'Input plan timed out' }
+        $result = $targets[$slot].Execute($step,$Plan.units,$remaining)
         "$($clock.ElapsedMilliseconds)ms $name pid=$($client.pid) $($step.action) $result" | Add-Content "$session/mouse.log"
         Start-Sleep -Milliseconds $step.waitMs
+        if ($clock.Elapsed.TotalSeconds -ge $Limit) { throw 'Input plan timed out' }
     }
 }

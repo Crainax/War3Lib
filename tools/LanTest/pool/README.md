@@ -225,3 +225,23 @@ desktop and the manual launcher cannot opt in. Normal runs omit the flag.
   desktop. Ambiguous, blocked, resized or inactive windows abort the run.
   No system input fallback. Unexpected plugin files or configuration changes
   require inspection before retrying.
+
+### Drag, wheel, keys and text
+
+See [input-example.json](Mouse/input-example.json). Adapt its scene marker
+and coordinates to the test map. Existing move, left and right steps still work.
+Each action requires a launch slot. Only pointer actions take x and y.
+
+| Action | Fields | Behavior |
+| --- | --- | --- |
+| `drag` | `x,y,toX,toY`, optional `segments` (1–100, default 8), `durationMs` (40–10000, default 800) | Left drag. Endpoints must resolve to distinct client pixels. Allow at least 20 ms per segment. Slow frames can extend the movement. |
+| `wheel` | `x,y,ticks`, optional `intervalMs` (30–1000, default 150) | Move to the target, then scroll 1–20 notches. Positive is up and negative is down. |
+| `key` | `key`, optional `holdMs` (20–2000, default 100) | One ASCII letter or digit, case insensitive. Sends one down/up pair without modifiers. |
+| `text` | `text`, optional `intervalMs` (10–500, default 70) | Send 1–128 printable ASCII characters to the focused game control. Click the intended edit box first. No clipboard, IME, control characters or automatic submission. |
+
+Use synthetic data only. The runner redacts key and text fields in the saved
+plan. Source JSON, screenshots and the map's own logs may still show input.
+Verify final positions after release, wheel sign/count, key edges and text
+readback separately. A private window focus check cannot identify an in-game
+edit box. A failed or timed-out gesture aborts the session without sending
+anything to another window.

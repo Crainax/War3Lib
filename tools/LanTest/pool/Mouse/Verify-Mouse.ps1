@@ -30,6 +30,41 @@ try {
         Assert-Rejected { Read-PoolMousePlan $path 2 } 'Invalid'
         $plan.steps[0]=$original
     }
+    # Exercise each schema and verify that the evidence copy is redacted.
+    $plan.steps = @(
+        @{slot=1;action='drag';x=0.2;y=0.3;toX=0.6;toY=0.4}
+        @{slot=1;action='wheel';x=0.5;y=0.2;ticks=-3}
+        @{slot=1;action='key';key='k'}
+        @{slot=2;action='text';text='Sample 456'}
+    )
+    Write-MouseFixture
+    $valid = Read-PoolMousePlan $path 2
+    if ($valid.steps[0].segments -ne 8 -or $valid.steps[0].durationMs -ne 800 -or
+        $valid.steps[1].intervalMs -ne 150 -or $valid.steps[2].holdMs -ne 100 -or
+        $valid.steps[3].intervalMs -ne 70) { throw 'Unexpected input timing defaults' }
+    $summary = Get-PoolInputSummary $valid | ConvertFrom-Json -AsHashtable
+    if ($summary.steps[2].key -ne '[redacted]' -or $summary.steps[3].text -ne '[redacted: 10 chars]' -or
+        $valid.steps[3].text -cne 'Sample 456' -or $valid.steps[2].key -cne 'k') { throw 'Redaction failure' }
+    $cases = @(
+        @{i=0;field='toY';value=0.61}, @{i=0;field='toX';value=-1},
+        @{i=0;field='segments';value=0}, @{i=0;field='durationMs';value=50},
+        @{i=0;field='toY';value=$null}, @{i=0;field='key';value='q'},
+        @{i=1;field='ticks';value=0}, @{i=1;field='ticks';value=-21},
+        @{i=1;field='ticks';value=1.5}, @{i=1;field='intervalMs';value=-1},
+        @{i=2;field='key';value='Alt+F4'}, @{i=2;field='key';value=' '},
+        @{i=2;field='key';value=65}, @{i=2;field='holdMs';value=2001},
+        @{i=3;field='text';value=''}, @{i=3;field='text';value=('a'*129)},
+        @{i=3;field='text';value="a$([char]13)b"}, @{i=3;field='text';value='中文'},
+        @{i=3;field='intervalMs';value=0}, @{i=3;field='x';value=0.2}
+    )
+    foreach ($case in $cases) {
+        $original = $plan.steps[$case.i]
+        $plan.steps[$case.i] = $original.Clone()
+        $plan.steps[$case.i][$case.field] = $case.value
+        Write-MouseFixture
+        Assert-Rejected { Read-PoolMousePlan $path 2 } 'Invalid'
+        $plan.steps[$case.i] = $original
+    }
     $plan.loadDelayMs = 2000
     Write-MouseFixture
     Assert-Rejected { Read-PoolMousePlan $path 2 } 'exactly one'
@@ -43,4 +78,4 @@ Assert-Rejected { & "$pool/../Start-LanTest.ps1" @opts -Automated -PrepareOnly }
 Assert-Rejected { & "$pool/../Start-LanTest.ps1" @opts -Automated -ManualJoin } 'MousePlan requires'
 Assert-Rejected { & "$pool/Start-PoolTest.ps1" @opts -InteractiveDesktop } 'MousePlan requires'
 Assert-Rejected { & "$pool/Start-PoolTest.ps1" @opts -ManualJoin } 'MousePlan requires'
-'PASS: private-only modes, plan validation, default timing and desktop name guards'
+'PASS: private-only modes, input schemas, redaction, default timing and desktop name guards'

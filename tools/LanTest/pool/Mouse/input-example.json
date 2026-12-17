@@ -1,0 +1,12 @@
+{
+  "units": "war3",
+  "readyPattern": "\\[BGM_READY\\]",
+  "steps": [
+    {"slot": 1, "action": "drag", "x": 0.40, "y": 0.37, "toX": 0.54, "toY": 0.42, "segments": 7, "durationMs": 900},
+    {"slot": 1, "action": "wheel", "x": 0.54, "y": 0.42, "ticks": 2, "intervalMs": 200},
+    {"slot": 1, "action": "wheel", "x": 0.54, "y": 0.42, "ticks": -1},
+    {"slot": 1, "action": "key", "key": "K", "holdMs": 120},
+    {"slot": 1, "action": "left", "x": 0.40, "y": 0.23},
+    {"slot": 1, "action": "text", "text": "ab7", "intervalMs": 100, "waitMs": 350}
+  ]
+}
