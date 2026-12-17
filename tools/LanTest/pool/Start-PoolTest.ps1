@@ -6,10 +6,27 @@ param([ValidateSet('Auto','A','B')][string]$Environment='Auto',
  [ValidateRange(0,120)][int]$SmokeSeconds=0,[switch]$ExpectMapExit,[ValidateRange(1,60)][int]$ExitObserveSeconds=10,
  [string]$LuaRuntime='D:/WE/YDWE1.32.13正式版',
  [ValidateSet('Direct3D 8','OpenGL')][string]$Renderer='Direct3D 8',
- [string]$RuntimeAdapter,[hashtable]$AdapterOptions=@{})
+ [string]$RuntimeAdapter,[hashtable]$AdapterOptions=@{},[switch]$InteractiveDesktop,[string]$MousePlan)
 $ErrorActionPreference='Stop'
 if($PSVersionTable.PSVersion.Major -lt 7){throw 'Pool runner requires PowerShell 7 (pwsh). Use the default Start-LanTest entry for automatic bridging.'}
 if($SmokeSeconds -eq 0 -and !$CompletionPattern){throw 'Pool assertion tests require CompletionPattern; use SmokeSeconds for an explicitly labelled smoke run.'}
+# Automatic clients get their own invisible Win32 desktops. Never switch the user desktop.
+$privateLaunch = !$ManualJoin -and !$InteractiveDesktop
+$mouseState = @{dll=$null}
+if ($PSBoundParameters.ContainsKey('MousePlan')) {
+ if (!$MousePlan -or !$privateLaunch) { throw 'MousePlan requires an automated private pool run.' }
+ . "$PSScriptRoot/Mouse/Mouse.ps1"
+ $mouseActions = Read-PoolMousePlan $MousePlan $Clients
+ if (!('LanTest.PrivateMouse' -as [type])) { Add-Type -Path "$PSScriptRoot/Mouse/PrivateMouse.cs" }
+ if (!(Test-Path "$PSScriptRoot/bin/LanTestMouse.dll" -PathType Leaf)) { throw 'Build the private input plugin first.' }
+}
+if ($privateLaunch) {
+ if ($PSBoundParameters.ContainsKey('Renderer') -and $Renderer -ne 'OpenGL') {
+  throw 'Direct3D 8 failed on isolated desktops. Use OpenGL or explicitly request -InteractiveDesktop for a visible test.'
+ }
+ $Renderer='OpenGL'
+ if(!(Test-Path -LiteralPath "$PSScriptRoot/PrivateDesktop/bin/pool_desktop.exe" -PathType Leaf)){throw 'Private desktop launcher missing. No game launched.'}
+}
 $base='D:/War3/tools/LanTest';$pool=Join-Path $base 'pool'
 $map=(Resolve-Path -LiteralPath $MapPath).Path
 if([IO.Path]::GetExtension($map) -notin '.w3x','.w3m'){throw 'Provide a packaged .w3x/.w3m map.'}
@@ -47,7 +64,7 @@ foreach($name in $candidates){$logPaths[$name]=Resolve-PoolLogDirectory $ClientL
 $sourceMap=$map
 $snapshot=New-PoolMapSnapshot -Source $sourceMap -Root (Join-Path $pool 'snapshots') -OwnerId $OwnerId
 $map=$snapshot.path
-$lease=$null;$session=$null;$m=$null
+$lease=$null;$session=$null;$m=$null;$desktops=@()
 try {
 $lease=Enter-PoolQueue -Root $pool -OwnerId $OwnerId -MapPath $map -Environment $Environment -WaitSeconds $QueueTimeoutSeconds
 $Environment=$lease.Environment;$e=$environments[$Environment]
@@ -62,9 +79,14 @@ function Collect-Clients {
   }
  }
 }
-function Spawn-Pool([string]$Executable,[string]$Directory,[string]$Arguments,[string]$Player){
- $psi=[Diagnostics.ProcessStartInfo]::new((Join-Path $pool 'bin/pool_spawn.exe'))
+function Spawn-Pool([string]$Executable,[string]$Directory,[string]$Arguments,[string]$Player,[int]$Slot=0){
+ $isolated=($privateLaunch -and $Player -cne 'host')
+ $helper=if($isolated){Join-Path $PSScriptRoot 'PrivateDesktop/bin/pool_desktop.exe'}else{Join-Path $pool 'bin/pool_spawn.exe'}
+ $psi=[Diagnostics.ProcessStartInfo]::new($helper)
  foreach($arg in @($Executable,$Directory,$Arguments)){$psi.ArgumentList.Add($arg)}
+ if($isolated){$psi.ArgumentList.Add($desktops[$Slot-1].Name)}
+ $null=$psi.Environment.Remove('LANTEST_MOUSE_DESKTOP')
+ if($isolated -and $MousePlan){$psi.Environment['LANTEST_MOUSE_DESKTOP']=$desktops[$Slot-1].Name}
  $psi.UseShellExecute=$false;$psi.CreateNoWindow=$true;$psi.RedirectStandardOutput=$true;$psi.RedirectStandardError=$true
  $psi.Environment['WAR3_POOL_HIVE']=$e.registryHive;$psi.Environment['WAR3_POOL_GAME']=$e.game;$psi.Environment['WAR3_POOL_UDP']=[string]$e.udpPort
  $psi.Environment['WAR3_POOL_DLL']=Join-Path $pool 'bin/pool_context.dll';$psi.Environment['WAR3_POOL_EVIDENCE']=Join-Path $session ("context-$Player.log")
@@ -98,6 +120,7 @@ try {
  $cfg=Join-Path $e.we 'plugin/warcraft3/config.cfg';$text=Get-Content $cfg -Raw
  foreach($plugin in 'lan_player_name.dll','zz_pool_context.dll'){if($text -notmatch [regex]::Escape($plugin)){$text+="`r`n$plugin = 1"}}
  [IO.File]::WriteAllText($cfg,$text,[Text.UTF8Encoding]::new($false))
+ if($MousePlan){Install-PoolMouse $mouseState $m $mouseActions}
  $lua=$LuaRuntime;$mapCfg=Join-Path $session 'map.cfg'
  & (Join-Path $lua 'bin/lua.exe') (Join-Path $base 'map_config.lua') $lua $e.we $map $mapCfg $Clients ([int][bool]$UseScriptSlots)
  if($LASTEXITCODE -ne 0){throw 'Map configuration failed'}
@@ -106,14 +129,21 @@ try {
  $auto=if($Clients -eq 1){1}else{2}
  "lan_war3version = 27`nbot_defaultgamename = $($m.gameName)`nbot_autostart = $auto`nbot_mappath = $relative`nbot_mapcfgpath = map.cfg`n"|Set-Content (Join-Path $session 'ydhost.cfg') -Encoding ascii
  Copy-Item $map $target
+ if($privateLaunch){
+  if(!('LanTestDesktop' -as [type])){Add-Type -Path (Join-Path $PSScriptRoot 'PrivateDesktop/Desktop.cs')}
+  foreach($i in 1..$Clients){$desktops+=[LanTestDesktop]::new()}
+  $m['privateDesktops']=@($desktops | ForEach-Object Name)
+  Save-Manifest
+ }
  $hostRecord=Spawn-Pool (Join-Path $e.root 'bin/ydhost.exe') $session '' host
  $m.hostPid=$hostRecord.pid;$m.hostCreationUtcTicks=$hostRecord.creationUtcTicks;Save-Manifest
  $arguments=if($ManualJoin){'-launchwar3 -window'}else{'-launchwar3 -window -auto'}
- foreach($i in 1..$Clients){$record=Spawn-Pool (Join-Path $e.we 'bin/YDWEConfig.exe') $e.game $arguments "LanP$i";$launchers+=$record;$m.launchers+=$record;Save-Manifest}
+ foreach($i in 1..$Clients){$record=Spawn-Pool (Join-Path $e.we 'bin/YDWEConfig.exe') $e.game $arguments "LanP$i" $i;$launchers+=$record;$m.launchers+=$record;Save-Manifest}
  $deadline=[datetime]::UtcNow.AddSeconds(45)
  do {Collect-Clients;if($m.clientPids.Count -eq $Clients){break};Start-Sleep -Milliseconds 200}while([datetime]::UtcNow -lt $deadline)
  if($m.clientPids.Count -ne $Clients){throw 'Pool child discovery failed'}
  Write-Host "Pool $Environment session: $session"
+ if($MousePlan){Invoke-PoolMouse $m $mouseActions $TimeoutSeconds $OwnerId}
  if($RuntimeAdapter){& $RuntimeAdapter -Phase Ready -SessionPath $session -GamePath $e.game -MapPath $sourceMap -Clients $Clients -Options $AdapterOptions}
  & (Join-Path $base 'Wait-LanTest.ps1') -SessionPath $session -ClientLogDirectory $m.clientLogDirectory @waitArgs
 }catch{
@@ -129,16 +159,30 @@ try {
    }
   }
  }finally{
-  try{if($RuntimeAdapter -and $session){
-   try{& $RuntimeAdapter -Phase Finalize -SessionPath $session -GamePath $e.game -MapPath $sourceMap -Clients $Clients -Options $AdapterOptions}
-   catch{
-    @{status='FAIL';message=('Runtime adapter finalization failed: '+$_.Exception.Message)}|ConvertTo-Json|Set-Content (Join-Path $session 'result.json')
-    throw
+  try{
+   try{
+    if($RuntimeAdapter -and $session){
+     & $RuntimeAdapter -Phase Finalize -SessionPath $session -GamePath $e.game -MapPath $sourceMap -Clients $Clients -Options $AdapterOptions
+    }
+   }finally{
+    if($mouseState.dll){Restore-PoolMouse $mouseState $session}
    }
-  }}
+  }catch{
+   @{status='FAIL';message=('Runtime adapter finalization failed: '+$_.Exception.Message)}|ConvertTo-Json|Set-Content (Join-Path $session 'result.json')
+   throw
+  }
   finally{
-   try {if($m){$null=Remove-PoolSessionMap $m $session; Publish-PoolLogs $m $e}}
-   finally{Exit-PoolQueue $lease $session}
+   try {if($m){
+    $null=Remove-PoolSessionMap $m $session
+    if($MousePlan){
+     # Keep these runs (including failure evidence) out of manual game directories.
+     Publish-PoolLogs $m @{root=$e.root;game=$e.game;sourceGame=$session}
+    }else{Publish-PoolLogs $m $e}
+   }}
+   finally{
+    try{foreach($desktop in $desktops){$desktop.Dispose()}}
+    finally{Exit-PoolQueue $lease $session}
+   }
   }
  }
 }

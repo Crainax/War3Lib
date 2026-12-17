@@ -28,6 +28,11 @@
 !/tools/LanTest/pool/
 /tools/LanTest/pool/*
 !/tools/LanTest/pool/MapSnapshot.ps1
+!/tools/LanTest/pool/Build-PrivateInput.ps1
+!/tools/LanTest/pool/Mouse/
+!/tools/LanTest/pool/PrivateDesktop/
+/tools/LanTest/pool/PrivateDesktop/bin/
+!/tools/LanTest/pool/native/
 /abandon/
 .vscode/tasks.json
 /output/

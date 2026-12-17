@@ -1,0 +1,13 @@
+{
+  "units": "ratio",
+  "loadDelayMs": 6500,
+  "steps": [
+    {
+      "slot": 1,
+      "action": "move",
+      "x": 0.6,
+      "y": 0.018,
+      "waitMs": 1000
+    }
+  ]
+}

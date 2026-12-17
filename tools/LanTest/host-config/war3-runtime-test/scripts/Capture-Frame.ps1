@@ -64,6 +64,10 @@ switch ($Phase) {
         $request = Join-Path $SessionPath 'capture.request'
         $deadline = [datetime]::UtcNow.AddSeconds($Options.TimeoutSeconds)
         $nextCrashCheck = [datetime]::UtcNow
+        if ($Options['CaptureAfterPlan']) {
+            if (!(Test-Path -LiteralPath "$SessionPath/mouse.log")) { throw 'Missing mouse action evidence.' }
+            [IO.File]::WriteAllText($request, $Options.Scene)
+        }
         while (!(Test-Path -LiteralPath $frame)) {
             if ([datetime]::UtcNow -ge $nextCrashCheck) {
                 $crash = Find-CaptureClientCrash $manifest

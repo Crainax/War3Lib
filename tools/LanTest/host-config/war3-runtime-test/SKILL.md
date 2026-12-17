@@ -1,6 +1,6 @@
 ---
 name: war3-runtime-test
-description: Warcraft III 游戏内单测、后台 LAN 与 OOS 验证，以及 UI 外观任务的实机截图、看图调整和复验。普通业务走日志断言；仅编译任务无需启动游戏。
+description: Warcraft III 游戏内单测、LanTest 私有桌面虚拟鼠标、后台 LAN 与 OOS 验证，以及 UI 外观任务的实机截图、看图调整和复验。普通业务走日志断言；仅编译任务无需启动游戏。
 ---
 
 # Warcraft Runtime Tests
@@ -23,6 +23,29 @@ description: Warcraft III 游戏内单测、后台 LAN 与 OOS 验证，以及 U
   - `ClientLogDirectory`：默认按 `project.json` 的 `log_directory` / `script/init.lua` 的 `package.log_dir` / `War3Lib/日志` 解析并映射到私有环境；需要新鲜 `-P1.log`…`-P6.log`。
   - `-UseScriptSlots` 仅用于兼容的静态 JASS 槽位；`-LegacySizeCap` 仅适用于已安装旧钩子的环境。
 - **清理与证据**：由本次拥有者在 `finally` 自动执行（池任务用 `pool/Stop-PoolTest.ps1`，旧入口用 `Stop-LanTest.ps1`，均经计划任务 `Codex-War3-StopTest` 按匹配 `OwnerId` + PID/创建时间只停本次房主）。人工与未知归属游戏严禁结束。`FINISHED` 队列状态不代表通过，必须核对 `result.json`、`cleanup.json` 与进程退出；失败保留 `LanTest故障/<session>` 与原始日志。
+
+## 私有桌面鼠标与截图
+
+在用户要求的测试范围内，A/B 队列启动的本次自有客户端可直接使用 `-MousePlan` 和游戏后缓冲截图，无需申请 Computer Use。不枚举用户桌面，不操作系统鼠标。只要需要操作手动游戏、用户桌面、其他应用或真实输入设备，仍按全局规则申请当次授权。拖拽、滚轮、按键和输入法未纳入该接口。失败时保留证据，禁止回退到真实窗口。
+
+1. 按现有用例的界面就绪日志创建 UTF-8 JSON 文件。下例演示 War3 UI 坐标。换成实际标记和目标位置，停在最后一点可检查 Tooltip。
+```json
+{
+  "units": "war3",
+  "readyPattern": "\\[UI_READY\\]",
+  "steps": [
+    {"slot": 1, "action": "left", "x": 0.32, "y": 0.33},
+    {"slot": 1, "action": "right", "x": 0.48, "y": 0.33},
+    {"slot": 1, "action": "move", "x": 0.32, "y": 0.33, "waitMs": 800}
+  ]
+}
+```
+2. `war3` 以左下为原点，范围 0..0.8、0..0.6。`pixel` 是截图左上起算的客户区整数像素，`ratio` 是左上起算的 0..1 比例。每步先移到指定点，`waitMs` 为动作后等待，默认 250 ms。多端按计划顺序执行，`slot` 对应启动编号 LanP1..6，入房顺序可能不同，不能假定对应日志 P1..6。
+3. 在 `Start-LanTest.ps1 -Automated` 或 `pool/Start-PoolTest.ps1` 追加 `-MousePlan <JSON路径>`。等待所有客户端的新日志满足计划的 `readyPattern`。没有就绪标记时可改为 `"loadDelayMs": 5000`，从房主开始加载计时，需按地图调整，不能据此认定界面就绪。无断言或完成标记时用 `-SmokeSeconds`，只记 SMOKE。
+4. 需要截图时在下方单端视觉入口追加 `-MousePlan`。计划先执行，随后按 `-ReadyPattern` 抓取一张图。它可以是操作后出现的标记，勿让计划本身等待点击后才有的日志。确保地图在动作及截图结束前持续运行。
+5. 核对会话内 `mouse-plan.json`、`mouse.log`、`mouse-cleanup.log`，另查 `result.json` 中的客户端日志路径与 `cleanup.json`。消息投递成功不等于界面命中，按原生 Enter/Leave、点击回调、游戏状态或截图核验。
+
+没有界面日志的地图也可用 `scripts/Start-VisualTest.ps1 -ProjectPath <项目> -MapPath <地图> -Scene <场景> -MousePlan <使用 loadDelayMs 的计划> -SmokeSeconds 3`。省略两个日志正则，使用原包，计划结束即抓帧。只作视觉观察，结果为 SMOKE。需要证明功能时使用带断言的入口。
 
 ## UI 实机视觉验收
 

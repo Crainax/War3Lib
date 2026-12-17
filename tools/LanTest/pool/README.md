@@ -179,3 +179,49 @@ https://github.com/actboy168/YDWE/tree/master/Development/Plugin/Warcraft3/yd_lo
 https://github.com/actboy168/YDWE/blob/master/Development/Core/ydwar3/warcraft3/directory.cpp
 Installed KKWE binaries are a distinct build; upstream behavior is a starting point,
 not proof of their runtime behavior. Runtime evidence is required for each gate.
+
+## Virtual mouse and visual checks
+
+Use `-MousePlan <path.json>` with `Start-LanTest.ps1 -Automated`, the direct
+`pool/Start-PoolTest.ps1` entry, or the single-client visual skill. The plan
+is parsed before queue admission. Only private A/B auto-join sessions can
+load the temporary YDWE plugin. ManualJoin, PrepareOnly, the interactive
+desktop and the manual launcher cannot opt in. Normal runs omit the flag.
+
+```json
+{
+  "units": "war3",
+  "readyPattern": "\\[UI_READY\\]",
+  "steps": [
+    {"slot": 1, "action": "left", "x": 0.32, "y": 0.33},
+    {"slot": 1, "action": "right", "x": 0.48, "y": 0.33},
+    {"slot": 1, "action": "move", "x": 0.32, "y": 0.33, "waitMs": 800}
+  ]
+}
+```
+
+- Use an actual scene log marker. Every client needs a fresh matching log.
+  Alternatively set `loadDelayMs` (0–120000) instead of `readyPattern` for
+  maps without readiness logs. The delay starts when host loading is observed.
+  Allow time for the slowest client. Use smoke mode for observation without assertions.
+- Each of the 1–256 steps selects the launch slot (1 = LanP1, etc., which may
+  differ from in-game player order). Steps execute sequentially. A click moves
+  first. The final point remains in effect through capture. Post-action
+  `waitMs` defaults to 250 (0–30000). Each client keeps its own virtual position.
+- `war3` uses bottom-left coordinates [0,0.8] × [0,0.6]. `ratio` uses [0,1] on
+  each axis from the top left. `pixel` uses integer client pixels from the
+  top left, matching the full-resolution frame. Positioning does not account
+  for custom layout transforms. Inspect the rendered frame if unsure.
+- With the skill's `scripts/Start-VisualTest.ps1`, the plan runs before the
+  capture adapter waits for `-ReadyPattern`. Use a separate pre-input marker
+  in the JSON. Capture is one frame per run. For an unmodified package without
+  log requirements pass `-MousePlan … -SmokeSeconds 3` without either pattern.
+  See `pool/Mouse/hover-gold.json` for a native gold-bar hover example.
+- Check the session's `mouse-plan.json`, `mouse.log`, `mouse-cleanup.log`,
+  `result.json`, `cleanup.json` and client logs. With a plan the logs stay
+  in the private session. Input delivery alone does not prove a widget responded.
+  Verify callbacks, final state or the screenshot. Preserve failure evidence.
+- The controller only targets a verified client on its assigned non-input
+  desktop. Ambiguous, blocked, resized or inactive windows abort the run.
+  No system input fallback. Unexpected plugin files or configuration changes
+  require inspection before retrying.

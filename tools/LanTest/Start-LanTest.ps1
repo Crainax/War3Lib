@@ -20,10 +20,14 @@
     [ValidateRange(10,1800)][int]$TimeoutSeconds = 120,
     [ValidateRange(0,120)][int]$SmokeSeconds = 0,
     [switch]$ExpectMapExit,
-    [ValidateRange(1,60)][int]$ExitObserveSeconds = 10
+    [ValidateRange(1,60)][int]$ExitObserveSeconds = 10,
+    [string]$MousePlan
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+if ($PSBoundParameters.ContainsKey('MousePlan') -and (!$MousePlan -or !$Automated -or $PrepareOnly -or $ManualJoin)) {
+    throw 'MousePlan requires an automated private pool run.'
+}
 if ($Automated -and $SmokeSeconds -eq 0 -and !$CompletionPattern) { throw 'Automated assertion tests require CompletionPattern; use SmokeSeconds only for a labelled smoke test.' }
 if ($ExpectMapExit -and (!$Automated -or $Clients -ne 1 -or $SmokeSeconds -ne 0)) { throw 'Expected map exit requires a one-client automated assertion run.' }
 if (!$OwnerId) { $OwnerId = 'runner-' + $PID }
@@ -31,6 +35,7 @@ if ($Automated -and !$PrepareOnly) {
     if ([IO.Path]::GetFullPath($GamePath).TrimEnd('\','/') -ine 'D:\Program Files (x86)\Warcraft III Frozen Throne' -or [IO.Path]::GetFullPath($WEPath).TrimEnd('\','/') -ine 'D:\WE\KKWE_Plugin') { throw 'Automatic tests use the fixed A/B pool. Custom GamePath/WEPath require a separately prepared and validated environment.' }
     if ($ProfileScript -ne 'D:/War3/Library/War3Lib/script/LocalTestProfile.ps1') { throw 'Custom ProfileScript is not supported by the isolated pool.' }
     $poolArgs=@{Environment=$PoolEnvironment;MapPath=$MapPath;OwnerId=$OwnerId;Clients=$Clients;QueueTimeoutSeconds=$QueueTimeoutSeconds;TimeoutSeconds=$TimeoutSeconds;CompletionPattern=$CompletionPattern;ClientLogDirectory=$ClientLogDirectory;ProjectPath=$ProjectPath;LuaRuntime=$LuaRuntime;LegacySizeCap=[bool]$LegacySizeCap;UseScriptSlots=[bool]$UseScriptSlots;MapConfigOverride=$MapConfigOverride;ManualJoin=[bool]$ManualJoin;SmokeSeconds=$SmokeSeconds;ExpectMapExit=[bool]$ExpectMapExit;ExitObserveSeconds=$ExitObserveSeconds}
+    if ($MousePlan) { $poolArgs.MousePlan = (Resolve-Path -LiteralPath $MousePlan).Path }
     if ($PSVersionTable.PSVersion.Major -ge 7) { & (Join-Path $PSScriptRoot 'pool/Start-PoolTest.ps1') @poolArgs }
     else {
         $pwsh=(Get-Command pwsh.exe -ErrorAction Stop).Source

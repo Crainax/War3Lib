@@ -8,6 +8,15 @@ int wmain(int argc,wchar_t** argv){
  wchar_t dll[MAX_PATH];if(!GetEnvironmentVariableW(L"WAR3_POOL_DLL",dll,MAX_PATH))return 3;
  std::wstring cmd=L"\""+std::wstring(argv[1])+L"\" "+argv[3];
  STARTUPINFOW si={sizeof(si)};si.dwFlags=STARTF_USESHOWWINDOW;si.wShowWindow=SW_HIDE;PROCESS_INFORMATION pi={};
+#ifdef LANTEST_PRIVATE_DESKTOP
+ // Private automated LanTest only. No desktop switch, no changes to the input desktop.
+ if(argc!=5 || wcscmp(argv[3],L"-launchwar3 -window -auto") ||
+    (_wcsicmp(argv[1],L"D:\\War3\\tools\\LanTest\\pool\\A\\WE\\bin\\YDWEConfig.exe") &&
+     _wcsicmp(argv[1],L"D:\\War3\\tools\\LanTest\\pool\\B\\WE\\bin\\YDWEConfig.exe")) ||
+    wcsncmp(argv[4],L"LanTest-",8) || wcslen(argv[4])!=40 ||
+    wcsspn(argv[4]+8,L"0123456789abcdef")!=32) return 7;
+ si.lpDesktop=argv[4];
+#endif
  HANDLE log=INVALID_HANDLE_VALUE;wchar_t logPath[MAX_PATH];
  if(wcsstr(argv[1],L"ydhost.exe") && GetEnvironmentVariableW(L"WAR3_POOL_HOST_LOG",logPath,MAX_PATH)){
   SECURITY_ATTRIBUTES sa={sizeof(sa),nullptr,TRUE};log=CreateFileW(logPath,GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE,&sa,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);
