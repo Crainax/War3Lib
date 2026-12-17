@@ -15,7 +15,8 @@ foreach($c in $m.clientProcesses){
   if(($p.ExecutablePath -and $p.ExecutablePath -ine (Join-Path $root 'Game/war3.exe')) -or $p.CreationDate.ToUniversalTime().Ticks.ToString() -ne $c.creationUtcTicks){throw 'Client identity changed; preserved.'}
   $slot=@($m.launchers | Where-Object name -ceq $c.expectedName)
   if($slot.Count -ne 1 -or !(Test-PoolClientIdentity $p $slot[0] $session (Join-Path $root 'Game/war3.exe'))){throw "No matching slot evidence for PID $($c.pid); preserved."}
-  & powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:/Users/41399/.codex/tools/war3-test-control/Stop-Test.ps1 -TestProcessId $c.pid -CreationUtcTicks $c.creationUtcTicks
+  # Invoke in script scope so cleanup never opens a second console.
+  & 'C:/Users/41399/.codex/tools/war3-test-control/Stop-Test.ps1' -TestProcessId $c.pid -CreationUtcTicks $c.creationUtcTicks
   if($LASTEXITCODE -ne 0){throw "Client $($c.pid) cleanup failed"}
  }catch{$errors+=$_.Exception.Message}
 }

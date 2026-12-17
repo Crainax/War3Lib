@@ -1,6 +1,8 @@
 # Warcraft test process control
 
-Task: `\Codex-War3-StopTest`. On demand only, current user's interactive logon, highest privileges. No recurring trigger and no password stored.
+The on-demand task `\Codex-War3-StopTest` runs as the original user with highest privileges on the non-interactive S4U desktop. It has no recurring trigger and stores no password. Keep the request and result files local and accessible to S4U.
+
+On 2026-12-17 the temporary S4U task refused a non-game PID and passed a two-client run. After migration, the deployed runner repeated the test in session `20261217-155103-A-47b85c`. Both PowerShell workers ran in Windows session 0. Both clients completed their assertions and exited, and the host exited. The pool and legacy stop helpers invoke the client script directly with `&` in the existing shell.
 
 Status (2026-11-10): installed and end-to-end validated. From an unelevated agent shell (`Elevated=False`), launched `YDWEConfig.exe -launchwar3`, recorded the new game PID 15636 and CIM creation ticks 639299089146675170, then invoked Stop-Test.ps1. Elevated task returned success and the client independently confirmed that instance exited. No manual close was needed. This validates process cleanup, not in-game unit-test assertions.
 
@@ -13,6 +15,8 @@ Run in an elevated Windows PowerShell as the original user (SID ending 1001):
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Users\41399\.codex\tools\war3-test-control\Install.ps1"
 ```
+
+The installer defaults to S4U (logon type 2). Append `-Interactive` to the install command to restore the previous interactive mode (type 3), which can show a console. Verify the active mode with `(Get-ScheduledTask -TaskName Codex-War3-StopTest).Principal.LogonType`.
 
 The installer embeds the worker code in the task definition. Editing Stop-TestWorker.ps1 later has no effect until the administrator reruns installation. Task owner is Administrators; SYSTEM and elevated Administrators have full access, original user's unelevated token has read/execute access only. No app, UAC or WindowsApps permission changes.
 
@@ -32,7 +36,7 @@ After the test completion log has been flushed, or on an authorized timeout clea
 & 'C:\Users\41399\.codex\tools\war3-test-control\Stop-Test.ps1' -TestProcessId $testProcessId -CreationUtcTicks $testCreationUtcTicks
 ```
 
-The elevated worker validates fixed executable path `D:\Program Files (x86)\Warcraft III Frozen Throne\war3.exe`, original user SID, session, PID, creation time and request freshness (60 seconds). It terminates only that instance, without a process-tree kill. Client waits up to 30 seconds and independently verifies exit. Request/result JSON lives in `%LOCALAPPDATA%\CodexWar3TestControl`. Requests are untrusted data, never executable code. Forced termination is not proof of a passed test.
+The elevated worker checks the executable against the fixed original and pool A/B game paths. It verifies the original user SID, PID, creation time and request freshness (60 seconds). The target session must match the game session recorded in the request. The worker itself can run in session 0. It terminates only that instance, without a process-tree kill. The client waits up to 30 seconds and independently verifies exit. Request/result JSON lives in `%LOCALAPPDATA%\CodexWar3TestControl`. Requests are untrusted data, never executable code. Forced termination is not proof of a passed test.
 
 ## Check / remove
 

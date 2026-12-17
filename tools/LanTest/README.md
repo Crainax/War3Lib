@@ -50,7 +50,7 @@ To stop a manually launched owned session:
 & D:/War3/tools/LanTest/Stop-LanTest.ps1 -SessionPath 'D:/War3/tools/LanTest/sessions/SESSION'
 ```
 
-The stop helper uses `C:/Users/41399/.codex/tools/war3-test-control/Stop-Test.ps1`, which invokes Codex-War3-StopTest. Do not add `-WindowStyle Hidden` to that scheduled PowerShell action: it returned -1 before script execution on this machine. Keep host executable at the fixed bin/ydhost.exe path to preserve firewall identity.
+Both stop helpers call `C:/Users/41399/.codex/tools/war3-test-control/Stop-Test.ps1` in script scope without spawning a console. The on-demand `Codex-War3-StopTest` task runs its embedded worker under S4U on a non-interactive desktop. Keep `-WindowStyle Hidden` off the scheduled PowerShell action because it previously failed before script execution on this machine. Keep the host executable at the fixed bin/ydhost.exe path to preserve firewall identity.
 
 ## Parallel deployment (2026-11-11)
 

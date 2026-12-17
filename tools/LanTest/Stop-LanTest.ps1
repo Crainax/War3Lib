@@ -12,8 +12,8 @@ if ($OwnerId -and (!$manifest.PSObject.Properties['ownerId'] -or $manifest.owner
 $errors = @()
 foreach ($client in $manifest.clientProcesses) {
     try {
-        # A child shell contains Stop-Test.ps1's exit, so every client is processed.
-        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File 'C:/Users/41399/.codex/tools/war3-test-control/Stop-Test.ps1' -TestProcessId $client.pid -CreationUtcTicks $client.creationUtcTicks
+        # Invoke in script scope so cleanup never opens a second console.
+        & 'C:/Users/41399/.codex/tools/war3-test-control/Stop-Test.ps1' -TestProcessId $client.pid -CreationUtcTicks $client.creationUtcTicks
         if ($LASTEXITCODE -ne 0) { throw "Client $($client.pid) cleanup failed" }
     } catch { $errors += $_.Exception.Message }
 }
