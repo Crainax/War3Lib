@@ -66,7 +66,7 @@ $snapshot=New-PoolMapSnapshot -Source $sourceMap -Root (Join-Path $pool 'snapsho
 $map=$snapshot.path
 $lease=$null;$session=$null;$m=$null;$desktops=@()
 try {
-$lease=Enter-PoolQueue -Root $pool -OwnerId $OwnerId -MapPath $map -Environment $Environment -WaitSeconds $QueueTimeoutSeconds
+$lease=Enter-PoolQueue -Root $pool -OwnerId $OwnerId -MapPath $map -Environment $Environment -WaitSeconds $QueueTimeoutSeconds -PrivateLaunch:$privateLaunch
 $Environment=$lease.Environment;$e=$environments[$Environment]
 $session=$null;$m=$null;$launchers=@()
 function Save-Manifest {$m|ConvertTo-Json -Depth 6|Set-Content (Join-Path $session 'session.json') -Encoding UTF8}
@@ -105,6 +105,7 @@ try {
  $session=Join-Path $e.root ('sessions/'+$id);$null=New-Item -ItemType Directory -Force $session
  $relative='Maps\Test\'+$id+[IO.Path]::GetExtension($map);$target=Join-Path $e.game $relative
  $m=[ordered]@{environment=$Environment;ownerId=$OwnerId;automated=$true;runnerPid=$PID;session=$session;sourceMap=$sourceMap;mapSnapshot=$map;gameMap=$target;sha256=$snapshot.sha256;startedUtc=[datetime]::UtcNow.ToString('o');clients=$Clients;gamePath=$e.game;wePath=$e.we;clientLogDirectory=$logPaths[$Environment];autoJoin=(!$ManualJoin);gameName=('Pool-'+$id);hostPid=$null;hostCreationUtcTicks=$null;clientPids=@();clientProcesses=@();launchers=@();queueTicket=$lease.Ticket}
+ $m['manualCoexistence']=[bool]$lease.Manual
  Save-Manifest
  $m['projectConfiguration']=Set-PoolProject -ProjectPath $ProjectPath -Environment $e -Session $session -Renderer $Renderer
  $null=New-Item -ItemType Directory -Force $m.clientLogDirectory
@@ -174,7 +175,14 @@ try {
   finally{
    try {if($m){
     $null=Remove-PoolSessionMap $m $session
-    if($MousePlan){
+    # Also protect a manual game opened after allocation. Only the other
+    # pool is allowed to coexist without changing normal log publication.
+    $privateLogs=$MousePlan -or $lease.Manual
+    if($privateLaunch -and !$privateLogs){
+     try {$privateLogs=@(Get-PoolBusyProcesses $pool $e.root).Count -gt 0}
+     catch {$privateLogs=$true}
+    }
+    if($privateLogs){
      # Keep these runs (including failure evidence) out of manual game directories.
      Publish-PoolLogs $m @{root=$e.root;game=$e.game;sourceGame=$session}
     }else{Publish-PoolLogs $m $e}

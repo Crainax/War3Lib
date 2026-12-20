@@ -8,6 +8,25 @@ public static class LanPoolProcessPath {
  [DllImport("kernel32.dll", CharSet=CharSet.Unicode,SetLastError=true)] static extern bool QueryFullProcessImageName(IntPtr process,uint flags,StringBuilder path,ref int length);
  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
  public static string Read(int pid){var h=OpenProcess(0x1000,false,pid);if(h==IntPtr.Zero)return null;try{var b=new StringBuilder(32768);int n=b.Capacity;return QueryFullProcessImageName(h,0,b,ref n)?b.ToString():null;}finally{CloseHandle(h);}}
+ // KKWE can hide both CIM and handle-based paths. Compare the system image
+ // name for this PID with the exact DOS path mapped to its device.
+ [StructLayout(LayoutKind.Sequential)]
+ struct Image { public IntPtr ProcessId; public ushort Length, MaximumLength; public IntPtr Buffer; }
+ [DllImport("ntdll.dll")] static extern int NtQuerySystemInformation(int type, ref Image image, int length, IntPtr result);
+ [DllImport("kernel32.dll", CharSet=CharSet.Unicode)] static extern uint QueryDosDevice(string name,StringBuilder target,int n);
+ public static bool Matches(int pid,string exe){
+  const int SystemProcessIdInformation=88;
+  if(pid<=0 || string.IsNullOrEmpty(exe) || exe.Length<4 || exe[1]!=':')return false;
+  var target=new StringBuilder(32768);
+  if(QueryDosDevice(exe.Substring(0,2),target,target.Capacity)==0)return false;
+  var data=new Image {ProcessId=(IntPtr)pid, MaximumLength=65534, Buffer=Marshal.AllocHGlobal(65534)};
+  var buffer=data.Buffer;
+  try{
+   if(NtQuerySystemInformation(SystemProcessIdInformation,ref data,Marshal.SizeOf(typeof(Image)),IntPtr.Zero)!=0 ||
+      data.Buffer!=buffer || data.Length==0 || data.Length>65534 || (data.Length&1)!=0)return false;
+   return String.Equals(Marshal.PtrToStringUni(buffer,data.Length/2),target.ToString()+exe.Substring(2),StringComparison.OrdinalIgnoreCase);
+  }finally{Marshal.FreeHGlobal(buffer);}
+ }
 }
 '@
 }
@@ -35,17 +54,43 @@ function Stop-PoolRecordedProcess([int]$ProcessId,[long]$CreationTicks,[string]$
   if (!$proc.WaitForExit(5000)) {throw 'Owned process did not exit.'}
  } finally {$proc.Dispose()}
 }
-function Get-PoolBusyProcesses([string]$PoolRoot,[string]$EnvironmentRoot){
- $games=@(Get-CimInstance Win32_Process | Where-Object Name -in 'war3.exe','ydhost.exe','YDWEConfig.exe')
+function Get-PoolGames {
+ Get-CimInstance Win32_Process -Filter "Name='war3.exe' OR Name='ydhost.exe' OR Name='YDWEConfig.exe'" -ErrorAction Stop
+}
+
+# This exception only affects queue admission. Never return an owned PID here.
+function Test-PoolManualGame($Process,[string]$Path) {
+ if($Process.Name -ine 'war3.exe' -or !$Process.CreationDate -or !$Process.ProcessId){return $false}
+ $expected='D:\Program Files (x86)\Warcraft III Frozen Throne\war3.exe'
+ try {
+  if($Path){
+   if(![string]::Equals($Path,$expected,[StringComparison]::OrdinalIgnoreCase)){return $false}
+  }elseif(![LanPoolProcessPath]::Matches($Process.ProcessId,$expected)){return $false}
+  # Path lookup and process enumeration are separate operations. Reject PID reuse.
+  $current=Get-CimInstance Win32_Process -Filter "ProcessId=$($Process.ProcessId)" -ErrorAction Stop
+  return ($current -and $current.Name -ieq 'war3.exe' -and $current.CreationDate -eq $Process.CreationDate -and
+          (!$current.ExecutablePath -or $current.ExecutablePath -ieq $expected))
+ }catch{return $false}
+}
+
+function Get-PoolBusyProcesses([string]$PoolRoot,[string]$EnvironmentRoot,[hashtable]$PrivateRun){
+ $games=@(Get-PoolGames)
  foreach($p in $games){
   $path=$p.ExecutablePath
   if(!$path){$path=[LanPoolProcessPath]::Read([int]$p.ProcessId)}
+  if($null -ne $PrivateRun -and !$PrivateRun.manual -and (Test-PoolManualGame $p $path)){
+   $PrivateRun.manual=$true
+   continue
+  }
   if($path){
-   # Only a known OTHER pool can run concurrently. Manual/legacy/outside paths
-   # remain conservative blockers until human-game coexistence is accepted.
    $other=if((Split-Path $EnvironmentRoot -Leaf) -eq 'A'){'B'}else{'A'}
    $otherRoot=[IO.Path]::GetFullPath((Join-Path $PoolRoot $other))+'\'
-   if(!$path.StartsWith($otherRoot,[StringComparison]::OrdinalIgnoreCase)){$p}
+   $relative=switch($p.Name){
+    'war3.exe' {'Game\war3.exe'}
+    'YDWEConfig.exe' {'WE\bin\YDWEConfig.exe'}
+    'ydhost.exe' {'bin\ydhost.exe'}
+   }
+   if(!$relative -or $path -ine ($otherRoot+$relative)){$p}
    continue
   }
   # Some KKWE builds hide image paths. Only exact recorded PID/creation identity
@@ -56,12 +101,25 @@ function Get-PoolBusyProcesses([string]$PoolRoot,[string]$EnvironmentRoot){
    if(!(Test-Path $sessions)){continue}
    foreach($file in Get-ChildItem $sessions -Filter session.json -Recurse){
     try{$m=Get-Content $file.FullName -Raw|ConvertFrom-Json}catch{continue}
-    foreach($c in @($m.clientProcesses)+@($m.launchers)){
+    # Historical manifests may predate launcher identities. They cannot prove ownership.
+    if (!$m -or !$m.PSObject.Properties['launchers'] -or !$m.PSObject.Properties['clientProcesses']) {continue}
+    $slots = @($m.launchers | Where-Object {
+     $_ -and $_.PSObject.Properties['name'] -and $_.name -cmatch '^LanP[1-6]$' -and
+     $_.PSObject.Properties['pid'] -and $_.PSObject.Properties['creationUtcTicks']
+    })
+    if ($p.Name -ieq 'war3.exe') {
+     $records = $m.clientProcesses
+    } elseif ($p.Name -ieq 'YDWEConfig.exe') {
+     $records = $slots
+    } else {continue}
+    foreach($c in $records){
+     if(!$c -or !$c.PSObject.Properties['pid'] -or !$c.PSObject.Properties['creationUtcTicks']){continue}
      if($c.pid -ne $p.ProcessId -or $c.creationUtcTicks -ne $p.CreationDate.ToUniversalTime().Ticks.ToString()){continue}
      if($p.Name -ieq 'war3.exe'){
-      $slot=@($m.launchers | Where-Object name -ceq $c.expectedName)
+      if(!$c.PSObject.Properties['expectedName']){continue}
+      $slot=@($slots | Where-Object name -ceq $c.expectedName)
       if($slot.Count -ne 1 -or !(Test-PoolClientIdentity $p $slot[0] $file.DirectoryName (Join-Path $PoolRoot "$name/Game/war3.exe"))){continue}
-     }elseif($p.Name -ine 'YDWEConfig.exe' -or !$c.name){continue}
+     }
      $knownRoot=Join-Path $PoolRoot $name;break
     }
     if($knownRoot){break}

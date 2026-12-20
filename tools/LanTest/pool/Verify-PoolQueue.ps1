@@ -40,7 +40,7 @@ try{
  $null=$jobs|Wait-Job -Timeout 10;$jobs|Receive-Job -ErrorAction Stop
  Exit-PoolQueue $b second;$leases=@()
  $busy={param($pool,$environment) [pscustomobject]@{ProcessId=1;Name='human-game-sentinel'}}
- try{$null=Enter-PoolQueue -Root $pool -OwnerId preserved -MapPath dummy -WaitSeconds 1 -PollMilliseconds 100 -BusyProbe $busy;throw 'Expected deferral'}catch{Assert ($_.Exception.Message -match 'LAN_DEFERRED') 'manual/unknown occupancy defers without termination'}
+ try{$null=Enter-PoolQueue -Root $pool -OwnerId preserved -MapPath dummy -WaitSeconds 1 -PollMilliseconds 100 -BusyProbe $busy;throw 'Expected deferral'}catch{Assert ($_.Exception.Message -match 'LAN_DEFERRED') 'unknown occupancy defers without termination'}
  @{state='WAITING';requestedEnvironment='Auto';runnerPid=$PID;runnerCreationUtcTicks='1'}|ConvertTo-Json|Set-Content "$pool/queue/000-stale.json"
  $next=Enter-PoolQueue -Root $pool -OwnerId stale-check -MapPath dummy -Environment B -WaitSeconds 2 -BusyProbe {@()}
  Assert ($next.Environment -eq 'B') 'stale identity ignored and explicit environment honored'
@@ -75,4 +75,46 @@ try {
  Expect $false 'different slot preserved'
 } finally {if(Test-Path $file){Remove-Item -LiteralPath $file};Remove-Item -LiteralPath $testDir}
 
+}
+
+# No desktop access. Use synthetic records and the current shell's own image.
+& {
+ $human='D:\Program Files (x86)\Warcraft III Frozen Throne\war3.exe'
+ $first=[pscustomobject]@{Name='War3.exe';ProcessId=99999999;CreationDate=[datetime]::UtcNow;ExecutablePath=$human}
+ $games=@($first)
+ $current=$first
+ function Get-PoolGames {$games}
+ function Get-CimInstance {param($ClassName,$Filter,$ErrorAction) $current}
+ function Check-Busy([string]$name,[bool]$expected,[bool]$private=$true) {
+  $context=if($private){@{manual=$false}}
+  $busy=@(Get-PoolBusyProcesses $pool "$pool/A" $context)
+  Assert (($busy.Count -gt 0) -eq $expected) $name
+  if(!$expected){Assert $context.manual 'coexistence marker set'}
+ }
+ Check-Busy 'one confirmed game in private mode' $false
+ Check-Busy 'visible or legacy mode still waits' $true $false
+ $current=$first.PSObject.Copy()
+ $current.CreationDate=$first.CreationDate.AddSeconds(1)
+ Check-Busy 'recycled manual PID blocked' $true
+ $current=$first
+ $extra=$first.PSObject.Copy()
+ $games=@($first,$extra)
+ Check-Busy 'two manual games not admitted' $true
+ $extra.ExecutablePath='D:\Other\war3.exe'
+ Check-Busy 'unknown game alongside confirmed manual game' $true
+ $extra.ExecutablePath=[IO.Path]::GetFullPath("$pool/B/Game/war3.exe")
+ Check-Busy 'confirmed game and B allow A' $false
+ $extra.ExecutablePath=[IO.Path]::GetFullPath("$pool/B/unknown/war3.exe")
+ Check-Busy 'unexpected executable inside other pool blocked' $true
+ foreach($name in 'ydhost.exe','YDWEConfig.exe'){
+  $extra.Name=$name;$extra.ExecutablePath="D:\Manual\$name"
+  Check-Busy "outside $name blocks private launch" $true
+ }
+ $games=@($first)
+ $first.ExecutablePath=$human+'.bak'
+ Check-Busy 'similar manual path blocked' $true
+ $first.ExecutablePath=$null
+ Check-Busy 'unresolved image blocked' $true
+ $exe=(Get-Process -Id $PID).Path
+ Assert ([LanPoolProcessPath]::Matches($PID,$exe) -and ![LanPoolProcessPath]::Matches($PID,$human)) 'native image comparison accepts only the exact process path'
 }

@@ -24,7 +24,7 @@ GamePath and SessionPath. An adapter must restore its own temporary files and
 must never clean another session or mutate the human game directory. LHLua uses
 this for immutable source snapshots, digest acknowledgements and j2b restoration.
 
-Ordinary automated sessions select Direct3D 8 in the assigned pool's private WE configuration. The visual capture entry explicitly selects OpenGL. The session manifest records the choice under projectConfiguration.renderer. Each admitted session sets its own renderer before launch. This avoids the observed OpenGL startup path through MSCTF on ordinary runs. Frame capture still exercises that path and checks owned client dumps while waiting for a frame.
+Automatic clients run on separate private Win32 desktops with OpenGL. The runner records the renderer under `projectConfiguration.renderer`. Visible diagnostic runs require explicit `-InteractiveDesktop` and use strict admission.
 
 ## Isolation
 
@@ -93,7 +93,33 @@ The current waiter does not support that option.
 New queue tickets are under `pool/queue`; sessions remain under
 `pool/A/sessions` and `pool/B/sessions`. A queue deadline is DEFERRED. FINISHED
 only means reservation release; inspect result.json and cleanup.json as before.
-Manual/unknown/legacy games block automatic allocation and are never terminated.
+
+## Manual game coexistence
+
+Only automatic private-desktop runs may coexist with one game at
+`D:\Program Files (x86)\Warcraft III Frozen Throne\war3.exe`. The allocator
+checks the full image path and rechecks creation time. If CIM and the normal
+path query fail, it compares the system image name to that exact device path.
+Different paths, additional manual games, unresolved identities, external
+hosts or launchers and the legacy lock still block admission. `-ManualJoin`
+and `-InteractiveDesktop` retain the strict check. This exception never grants
+ownership of a manual process for input or cleanup.
+
+The ticket and session record `manualCoexistence` at admission. A ticket also
+retains `lastWaitReason` if it waited. Coexistence and MousePlan logs stay in
+the session. The runner checks again for outside games before publishing logs.
+Use `result.json` to locate them. Local INI snapshots allow concurrent writes
+and renames. A mismatch between two reads aborts the launch.
+
+On 2026-12-20 the Xlimon ALPHA manual game remained live during two concurrent
+two-client rooms (`20261220-203409-A-2589c7` and `20261220-203421-B-fd7985`).
+All 16 assertions passed, including per-client save writes. B continued after
+A cleanup. Manual INIs and WE configuration hashes matched across that trial.
+The installed entry repeated all 16 assertions with the same manual process
+(`20261220-203938-A-ef4570` and `20261220-203948-B-6efe0a`). The active
+Xlimon INI changed during and after the repeat. The two sessions read the
+separate War3Lib INI and retained their logs and probe saves privately.
+This covers the tested local game. Online platform play was not exercised.
 
 ## Validation status 2026-11-16
 
@@ -155,11 +181,7 @@ B completed and cleaned up at 02:18:15 +08:00. No owned game or host remained.
 The adjacent `foreign-owner-refusal.json` records an A-owner cleanup attempt
 against B being rejected while both B clients remained alive.
 
-This validates the test harness on the installed engine, not the unrelated
-business tests embedded in its base fixture, all project cloud handlers, or
-coexistence with a simultaneously running manual game. That last scenario was
-not exercised. Unknown games still cause conservative waiting. Per-environment
-FIFO queues and matching OwnerId cleanup remain required; never bypass them.
+The November checks covered the pool alone. See the separate manual game coexistence checks above.
 
 ## Firewall prompts
 

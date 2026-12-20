@@ -17,7 +17,9 @@ description: Warcraft III 游戏内单测、LanTest 私有桌面虚拟鼠标、�
 ## 队列、A/B 池与归属清理
 
 - 默认入口：`Start-LanTest.ps1 -Automated -OwnerId <任务标识>`（默认取 `CODEX_THREAD_ID` 或 runner PID），显式传入打包地图、客户端数与完成正则。自动路由空闲 A/B 环境，`-PoolEnvironment A|B` 可指定环境；直接调用 `pool/Start-PoolTest.ps1` 共用同一队列（不传 `-Automated`）。
-- 不同环境允许并行，同一环境串行。均忙或存在人工/未知归属/旧入口游戏时自动排队等待（默认 `-QueueTimeoutSeconds 3600`），不绕过队列（禁止用 `Start-ParallelProbe.ps1` 绕队），也不要求用户关闭游戏。排队超时记 `DEFERRED`（非 PASS 非业务 FAIL）。等待期间不重复启动同一测试。
+- 不同环境可并行，同一环境串行。直接提交到共享队列，禁止用 `Start-ParallelProbe.ps1` 绕队。A/B 私有桌面自动测试可与一个经队列确认的 `D:\Program Files (x86)\Warcraft III Frozen Throne\war3.exe` 共存。路径隐藏时由队列核对系统映像路径和进程创建时间，禁止仅凭进程名放行。共存只影响分配，不得向手动游戏发送输入、截图或执行清理。
+- 池已满、多个手动游戏、其他路径或身份不明的游戏、池外房主或 YDWE 启动器、旧入口占用时等待。手动入房和可见桌面无共存例外。等待期间不重复启动，不要求用户关闭游戏。超时记 `DEFERRED`（默认 `-QueueTimeoutSeconds 3600`）。票据的 `lastWaitReason` 可查最近一次等待原因。
+- `session.json` 的 `manualCoexistence` 表示分配时已确认手动游戏。共存场次和 `-MousePlan` 场次将日志保留在私有会话中，按 `result.json` 的 `logs` 取证。读取本地 INI 时如内容变化，保留现场，待存档稳定后再测。
 - **参数要点**：
   - `ProjectPath`：地图需要项目 `CloudScripts` 或本地 INI 基线时传入，私有环境不回写人工环境；跨局存档测试须显式准备夹具。
   - `ClientLogDirectory`：默认按 `project.json` 的 `log_directory` / `script/init.lua` 的 `package.log_dir` / `War3Lib/日志` 解析并映射到私有环境；需要新鲜 `-P1.log`…`-P6.log`。

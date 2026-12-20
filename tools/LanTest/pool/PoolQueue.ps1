@@ -16,7 +16,8 @@ function Enter-PoolQueue {
  param([string]$Root,[string]$OwnerId,[string]$MapPath,
   [ValidateSet('Auto','A','B')][string]$Environment='Auto',[int]$WaitSeconds=3600,
   [int]$PollMilliseconds=500,
-  [scriptblock]$BusyProbe={param($pool,$envRoot) Get-PoolBusyProcesses -PoolRoot $pool -EnvironmentRoot $envRoot})
+  [switch]$PrivateLaunch,
+  [scriptblock]$BusyProbe={param($pool,$envRoot,$context) Get-PoolBusyProcesses -PoolRoot $pool -EnvironmentRoot $envRoot -PrivateRun $context})
  $Root=[IO.Path]::GetFullPath($Root)
  $dir=Join-Path $Root 'queue';$null=New-Item -ItemType Directory -Force $dir
  $self=Get-CimInstance Win32_Process -Filter "ProcessId = $PID"
@@ -47,21 +48,26 @@ function Enter-PoolQueue {
       if($p -and $p.CreationDate.ToUniversalTime().Ticks.ToString() -eq $r.runnerCreationUtcTicks){$ahead+=$r}
      }
      $candidates=if($Environment -eq 'Auto'){@('A','B')}else{@($Environment)}
-     $reason='requested environments occupied; existing processes preserved'
+     if($legacyLock){$reason='requested environments occupied; existing processes preserved'}
      foreach($name in $candidates){
       if(!$legacyLock){break}
       if(@($ahead|Where-Object {$_.requestedEnvironment -eq 'Auto' -or $_.requestedEnvironment -eq $name}).Count){$reason='earlier compatible task waiting';continue}
       $envRoot=Join-Path $Root $name
       try {$envLock=[IO.File]::Open((Join-Path $envRoot 'session.lock'),'OpenOrCreate','ReadWrite','None')}catch [IO.IOException]{continue}
-      if(@(& $BusyProbe $Root $envRoot).Count){$envLock.Dispose();$envLock=$null;continue}
+      $context=if($PrivateLaunch){@{manual=$false}}
+      if(@(& $BusyProbe $Root $envRoot $context).Count){
+       $reason='existing game, host or launcher blocks admission'
+       $envLock.Dispose();$envLock=$null;continue
+      }
+      $record.manualCoexistence=($null -ne $context -and $null -ne $context.manual)
       $record.state='RUNNING';$record.environment=$name;$record.reason='admitted';Save-PoolTicket
       Write-Host "[LAN pool] allocated $name; owner=$OwnerId; ticket=$id"
-      return @{Lock=$envLock;LegacyLock=$legacyLock;Ticket=$file;Id=$id;OwnerId=$OwnerId;Environment=$name}
+      return @{Lock=$envLock;LegacyLock=$legacyLock;Ticket=$file;Id=$id;OwnerId=$OwnerId;Environment=$name;Manual=$record.manualCoexistence}
      }
     }
     if($legacyLock){$legacyLock.Dispose();$legacyLock=$null}
    }finally{if($gate){$gate.Dispose()}}
-   $record.reason=$reason;Save-PoolTicket
+   $record.reason=$reason;$record.lastWaitReason=$reason;Save-PoolTicket
    if($reason -ne $lastReason){Write-Host "[LAN pool] waiting: $reason; ticket=$id";$lastReason=$reason}
    if([datetime]::UtcNow -ge $deadline){break}
    Start-Sleep -Milliseconds $PollMilliseconds

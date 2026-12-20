@@ -28,4 +28,16 @@ foreach($bad in @('../escape',"$root/foreign/logs")){
  $refused=$false;try{$null=Resolve-PoolLogDirectory $bad $source $poolGame}catch{$refused=$true}
  Assert $refused "foreign log path refused: $bad"
 }
+$writer=[IO.File]::Open("$source/dz_w3_plugin.ini",'Open','ReadWrite','ReadWrite')
+try{
+ Copy-PoolSeed "$source/dz_w3_plugin.ini" "$poolGame/open.ini"
+ Assert ((Get-Content "$poolGame/open.ini" -Raw) -eq 'active human seed') 'snapshot permits a concurrent human writer'
+}finally{$writer.Dispose()}
+& {
+ $state=@{calls=0}
+ function Read-PoolSeed($Path){$state.calls++;return ,([byte[]]@($state.calls))}
+ $rejected=$false
+ try{Copy-PoolSeed 'test' "$poolGame/changed.ini"}catch{$rejected=$_.Exception.Message -like 'Local INI changed*'}
+ Assert ($rejected -and !(Test-Path "$poolGame/changed.ini")) 'unstable INI refused before private publication'
+}
 Write-Host "Synthetic configuration evidence: $root; human configuration not accessed."
