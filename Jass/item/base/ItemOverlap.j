@@ -9,7 +9,15 @@
 */
 library ItemOverlap requires HashTable {
 
+    public type itemOverlapSize extends function(unit) -> integer;
+
     public struct itemOverlap [] {
+        private static itemOverlapSize sizeQuery = 0;
+
+        // 同步回调只读有效格数。未接入逻辑背包的地图仍使用原生容量。
+        public static method setSizeQuery(itemOverlapSize query) {
+            sizeQuery = query;
+        }
 
         // 注册表：记录可叠加的物品类型
         private static integer regTypeIds[];
@@ -35,65 +43,54 @@ library ItemOverlap requires HashTable {
             return true;
         }
 
+        // 仅返回允许合并的既有槽号（从 1 开始）。发物预检和原生拾取共用同一规则。
+        public static method stackSlot(unit u, item it) -> integer {
+            integer i;
+            integer n;
+            integer id;
+            item other;
+            if (u == null || it == null || GetItemType(it) != ITEM_TYPE_CHARGED
+                || LoadBoolean(HASH_ITEM, GetHandleId(it), HASH_KEY_ITEM_HIDDEN_STORAGE)
+                || (GetItemPlayer(it) != Player(PLAYER_NEUTRAL_PASSIVE) && GetItemPlayer(it) != GetOwningPlayer(u))) { return 0; }
+            id = GetItemTypeId(it);
+            if (id == 0 || findIndexByType(id) == 0) { return 0; }
+            n = UnitInventorySize(u);
+            if (sizeQuery != 0) { n = IMinBJ(n, sizeQuery.evaluate(u)); }
+            for (0 <= i < n) {
+                other = UnitItemInSlot(u, i);
+                if (other != null && other != it && GetItemTypeId(other) == id) {
+                    other = null;
+                    return i + 1;
+                }
+            }
+            other = null;
+            return 0;
+        }
+
+        // 调用者负责验证来源。物理槽全满时脚本可在卸下来源后走同一合并路径。
+        public static method merge(unit u, item it) -> boolean {
+            integer pos = stackSlot(u, it);
+            item other;
+            if (pos == 0) { return false; }
+            other = UnitItemInSlot(u, pos - 1);
+            SetItemCharges(other, GetItemCharges(other) + IMaxBJ(1, GetItemCharges(it)));
+            RemoveItem(it);
+            other = null;
+            return true;
+        }
+
         static method onInit () {
-            trigger tr; integer i;
-            tr = CreateTrigger();
-            for (i = 0; i < MAX_PLAYER_COUNT; i += 1) {
+            trigger tr = CreateTrigger();
+            integer i;
+            for (0 <= i < MAX_PLAYER_COUNT) {
                 TriggerRegisterPlayerUnitEvent(tr, Player(i), EVENT_PLAYER_UNIT_PICKUP_ITEM, null);
             }
             TriggerAddCondition(tr, Condition(function () {
-                unit u; item it; integer typeId; integer idx;
-                integer i; integer n; item slotItem; integer cur; integer add; integer slotType;
-                player p;
-
-                u = GetManipulatingUnit();
-                it = GetManipulatedItem();
-                if (u == null || it == null || GetItemType(it) != ITEM_TYPE_CHARGED
-                    || LoadBoolean(HASH_ITEM, GetHandleId(it), HASH_KEY_ITEM_HIDDEN_STORAGE)) {
-                    u = null; it = null; return;
-                }
-
-                p = GetOwningPlayer(u);
-                // 只有属于中立被动玩家或当前玩家的物品才能叠加
-                if (GetItemPlayer(it) != Player(PLAYER_NEUTRAL_PASSIVE) && GetItemPlayer(it) != p) {
-                    u = null; it = null; p = null; return;
-                }
-
-                typeId = GetItemTypeId(it);
-                idx = itemOverlap.findIndexByType(typeId);
-                if (idx == 0) {
-                    u = null; it = null; p = null; return;
-                }
-
-                // 新物品的层数（至少按 1 处理）
-                add = GetItemCharges(it);
-                if (add <= 0) { add = 1; }
-
-                // 遍历背包，找到第一件同类物品并直接无限叠加
-                n = UnitInventorySize(u);
-                for (i = 0; i < n; i += 1) {
-                    slotItem = UnitItemInSlot(u, i);
-                    if (slotItem != null && slotItem != it) {
-                        slotType = GetItemTypeId(slotItem);
-                        if (slotType == typeId) {
-                            cur = GetItemCharges(slotItem);
-                            SetItemCharges(slotItem, cur + add);
-                            RemoveItem(it);
-                            slotItem = null; it = null; u = null; p = null; return;
-                        }
-                    }
-                }
-
-                // 背包没有同类物品，保持新物品不变
-                slotItem = null; it = null; u = null; p = null;
-
+                itemOverlap.merge(GetManipulatingUnit(), GetManipulatedItem());
             }));
             tr = null;
         }
-
     }
-
 }
-
 //! endzinc
 #endif
