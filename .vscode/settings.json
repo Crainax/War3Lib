@@ -1,4 +1,8 @@
 {
+    "files.watcherExclude": {
+        "**/output/**": true,
+        "**/Output/**": true
+    },
     "Lua.diagnostics.globals": [
         "ac",
         "fs",

@@ -2,14 +2,15 @@
 #define ItemTransportIncluded
 
 #include "Crainax/core/table/Hash_UnitDefine.j"
+#include "Crainax/core/table/Hash_ItemDefine.j"
 
 //! zinc
 /*
 物品栏双击转移协议。库只投递经过复核的同步事件，不移动物品。
-两种模式均使用 1 基槽号。所有客户端应按相同顺序注册。每名玩家同时保留一份候选。
+各模式均使用 1 基槽号。所有客户端应按相同顺序注册。每名玩家同时保留一份候选。
 旧图只需 registerCallBack 和 registerEvent，按原生命令识别同格操作，下一拍检查实物。
-托管图使用 KK 同格事件和来自同步通道的双击意图，允许到达顺序不同，配对窗口为 0.65 秒。
-换位、拾取、卸下、使用或开始批量操作时版本失效。重入和未配对的回拖不投递。
+enableManaged 使用 KK 同格事件和来自同步通道的双击意图，允许到达顺序不同，配对窗口为 0.65 秒。
+enableRequestMode 由地图监听同步换位命令并调用 invalidate，发送并核实物品 ticket 后直接确认双击。
 
 示例（同步初始化和单位创建时）
     // 托管图在 DzStartManageInventory 成功后先调用 itemTransport.enableManaged()
@@ -36,6 +37,7 @@ library ItemTransport requires HashTable, UnitHashTable {
         private static item itArgs = null; // 派发前核实的实物
 
         private static boolean managed = false; // 首次注册单位前决定监听模式
+        private static boolean requestMode = false; // 地图自行核实双击请求，不订阅平台换位事件
         private static integer serial = 0; // 全局同步递增的背包版本
         private static timer deadline[]; // 按玩家槽位复用的超时或延后派发计时器
         private static unit source[]; // 候选来源单位
@@ -85,6 +87,24 @@ library ItemTransport requires HashTable, UnitHashTable {
         // 只读单位级嵌套抑制深度。
         static method isSuppressed(unit u) -> boolean {
             return managed && LoadInteger(HASH_UNIT, GetHandleId(u), KEY_UNIT_TRANSPORT_DEPTH) > 0;
+        }
+
+        // 同步命令确认不同格后失效旧请求。批量整理在进入抑制期时已更新版本。
+        static method invalidate(unit u) {
+            if (revision(u) > 0 && !isSuppressed(u)) { bump(u); }
+        }
+
+        // 只在同步拾取或注册时编号。句柄仅作本端表索引，网络传递同步序号。
+        private static method mark(item it) {
+            if (it == null || GetItemTypeId(it) == 0) { return; }
+            serial += 1;
+            SaveInteger(HASH_ITEM, GetHandleId(it), HASH_KEY_ITEM_TRANSPORT_TICKET, serial);
+        }
+
+        // 对同类型的两件装备也能区分。零表示尚未登记。
+        static method ticket(item it) -> integer {
+            if (!requestMode || it == null || GetItemTypeId(it) == 0) { return 0; }
+            return LoadInteger(HASH_ITEM, GetHandleId(it), HASH_KEY_ITEM_TRANSPORT_TICKET);
         }
 
         // 按单位嵌套，整理不会吞掉其他玩家的请求。开始时使排队中的旧意图失效。
@@ -145,7 +165,9 @@ library ItemTransport requires HashTable, UnitHashTable {
         // 仅在同步接收端调用。rev 必须来自右键输入时的 revision(u)。
         static method confirmDoubleClick(player sender, unit u, integer pos, integer rev) {
             if (sender == null || rev <= 0 || revision(u) != rev || isSuppressed(u) || GetOwningPlayer(u) != sender) { return; }
-            accept(u, pos, 2, rev);
+            if (requestMode) {
+                if (pos >= 1 && pos <= UnitInventorySize(u)) { dispatch(u, pos, UnitItemInSlot(u, pos - 1)); }
+            } else { accept(u, pos, 2, rev); }
         }
 
         // 托管成功后同步安装全局监听，必须早于首次单位注册。
@@ -154,26 +176,33 @@ library ItemTransport requires HashTable, UnitHashTable {
             trigger changed;
             if (managed || trMain != null) { return; }
             managed = true;
-            trMain = CreateTrigger();
+            if (!requestMode) { trMain = CreateTrigger(); }
             changed = CreateTrigger();
             for (0 <= i < MAX_PLAYER_COUNT) {
-                source[i] = null;
-                cargo[i] = null;
-                position[i] = 0;
-                stamp[i] = 0;
-                signal[i] = 0;
-                deadline[i] = CreateTimer();
-                SaveInteger(HASH_TIMER, GetHandleId(deadline[i]), 1, i);
-                DzTriggerRegisterPlayerUnitSwapItemSlotEvent(trMain, Player(i));
+                if (!requestMode) {
+                    source[i] = null;
+                    cargo[i] = null;
+                    position[i] = 0;
+                    stamp[i] = 0;
+                    signal[i] = 0;
+                    deadline[i] = CreateTimer();
+                    SaveInteger(HASH_TIMER, GetHandleId(deadline[i]), 1, i);
+                    DzTriggerRegisterPlayerUnitSwapItemSlotEvent(trMain, Player(i));
+                }
                 TriggerRegisterPlayerUnitEvent(changed, Player(i), EVENT_PLAYER_UNIT_PICKUP_ITEM, null);
                 TriggerRegisterPlayerUnitEvent(changed, Player(i), EVENT_PLAYER_UNIT_DROP_ITEM, null);
                 TriggerRegisterPlayerUnitEvent(changed, Player(i), EVENT_PLAYER_UNIT_USE_ITEM, null);
             }
             TriggerAddCondition(changed, Condition(function() {
                 unit u = GetTriggerUnit();
-                if (revision(u) != 0) { bump(u); }
+                if (revision(u) != 0) {
+                    bump(u);
+                    if (requestMode && GetTriggerEventId() == EVENT_PLAYER_UNIT_PICKUP_ITEM) { mark(GetManipulatedItem()); }
+                }
                 u = null;
             }));
+            changed = null;
+            if (requestMode) { return; }
             TriggerAddCondition(trMain, Condition(function() {
                 unit u = GetTriggerUnit();
                 integer fromSlot = DzGetSwapItemSlotEventFromSlotID();
@@ -184,7 +213,13 @@ library ItemTransport requires HashTable, UnitHashTable {
                 }
                 u = null;
             }));
-            changed = null;
+        }
+
+        // 替代 enableManaged，必须早于首次单位注册。
+        static method enableRequestMode() {
+            if (managed || trMain != null) { return; }
+            requestMode = true;
+            enableManaged();
         }
 
         // 旧图按 dropitem 命令基准解出槽号，延后至原生命令完成再核实。
@@ -215,10 +250,16 @@ library ItemTransport requires HashTable, UnitHashTable {
 
         // 同步登记持有者，托管时分配新版本，旧图安装单位监听。
         static method registerEvent(unit u) {
+            integer i;
+            integer n;
             if (u == null) { return; }
             if (managed) {
                 SaveInteger(HASH_UNIT, GetHandleId(u), KEY_UNIT_TRANSPORT_DEPTH, 0);
                 bump(u);
+                if (requestMode) {
+                    n = UnitInventorySize(u);
+                    for (0 <= i < n) { mark(UnitItemInSlot(u, i)); }
+                }
                 return;
             }
             if (trMain == null) {
