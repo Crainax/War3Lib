@@ -9,6 +9,8 @@ library TooltipHub requires TooltipV2, Hardware, FrameCoordinates {
     public struct tipUI [] {
         private static constant real BELOW_GAP = 0.005; // 下方提示与参照帧的垂直间距
         private static constant integer PANEL_ICON = 5; // 按面板所在半屏向内贴图标
+        private static constant integer NATIVE_INSET = 6; // 原生提示替换，按逻辑宽度从屏幕右边距定位
+        private static constant integer RIGHT_BOTTOM = 7; // 卡组左下对齐参照帧右下
         private static constant real ICON_GAP = 0.002; // 图标边缘与整组卡片的逻辑间距
         private static tooltipV2 pool[];              // 按需分配的三个复用槽
         private static tooltipV2 active[];            // 本次提交的有序卡片
@@ -28,12 +30,12 @@ library TooltipHub requires TooltipV2, Hardware, FrameCoordinates {
         private static boolean shownTop;              // 前台是否按顶边对齐
         private static boolean nativeHidden = false;  // 原生提示是否已移出屏幕
         private static boolean topAligned = false;    // 固定位置是否使用右上锚点
-        private static real x = 0.786;                // 卡组右边缘横坐标
+        private static real x = 0.786;                // 卡组右边缘横坐标，NATIVE_INSET 模式为逻辑右边距
         private static real y = 0.1675;               // 卡组对齐边纵坐标
         private static real gap = 0.012;              // 卡片与参照物的逻辑间距
         private static real totalWidth = 0;           // 最近一次布局的卡组总宽
         private static real totalHeight = 0;          // 最近一次布局的卡组总高
-        private static integer placement = 0;         // 0 默认，1 近控件，2 按钮侧边居中，3 固定，4 正下方居中，5 面板图标内侧
+        private static integer placement = 0;         // 0 默认，1 近控件，2 按钮侧边居中，3 固定，4 正下方居中，5 面板图标内侧，6 原生右边距，7 右侧底对齐
         private static integer nearFrame = 0;         // 当前参照帧
         private static integer nearPanel = 0;         // 需要避让的面板
         private static boolean above = false;         // 近控件模式优先置于上方
@@ -111,6 +113,17 @@ library TooltipHub requires TooltipV2, Hardware, FrameCoordinates {
         static method setPosition(real right, real edge, boolean top) {
             x = right; y = edge; topAligned = top; placement = 3; dirty = true;
         }
+        // 保留默认底边和原生避让。窗口缩放后按新的卡片比例重新计算右边缘。
+        static method placeNativeInset(real inset) {
+            x = inset; topAligned = false; placement = NATIVE_INSET; dirty = true;
+        }
+        // 等整组测量完成再对齐，不因左右半屏或卡片高度改变方向。
+        static method placeRightOfFrameBottom(integer frame) {
+            nearFrame = frame; topAligned = false; placement = RIGHT_BOTTOM; dirty = true;
+        }
+        private static method avoidsNative() -> boolean {
+            return placement == 0 || placement == 4 || placement == PANEL_ICON || placement == NATIVE_INSET;
+        }
         // 优先正上方居中；多卡或上方不足时改为左/右侧，并夹紧整个卡组。
         static method placeNearFrame(integer frame, boolean preferAbove) {
             nearFrame = frame; nearPanel = 0; above = preferAbove; placement = 1; dirty = true;
@@ -137,9 +150,10 @@ library TooltipHub requires TooltipV2, Hardware, FrameCoordinates {
             boolean sameRegion = placement == shownPlacement;
             if (placement == 1 || placement == 2 || placement == 4) { sameRegion = sameRegion && ((nearPanel != 0 && nearPanel == shownPanel) || nearFrame == shownFrame); }
             else if (placement == PANEL_ICON) { sameRegion = sameRegion && nearFrame == shownFrame && nearPanel == shownPanel; }
-            else if (placement == 3) { sameRegion = sameRegion && x == shownX && y == shownY && topAligned == shownTop; }
+            else if (placement == RIGHT_BOTTOM) { sameRegion = sameRegion && nearFrame == shownFrame; }
+            else if (placement == 3 || placement == NATIVE_INSET) { sameRegion = sameRegion && x == shownX && y == shownY && topAligned == shownTop; }
             if (!building) { return; }
-            if ((placement == 4 && nearFrame == 0) || (placement == PANEL_ICON && (nearFrame == 0 || nearPanel == 0))) { hideAll(); return; }
+            if (((placement == 4 || placement == RIGHT_BOTTOM) && nearFrame == 0) || (placement == PANEL_ICON && (nearFrame == 0 || nearPanel == 0))) { hideAll(); return; }
             size = 0;
             for (0 <= i < 3) {
                 if (selected[i]) {
@@ -151,7 +165,7 @@ library TooltipHub requires TooltipV2, Hardware, FrameCoordinates {
             }
             building = false;
             if (size == 0 || error != 0) { hideAll(); return; }
-            nativeAvoid(placement == 0 || placement == 4 || placement == PANEL_ICON); dirty = true;
+            nativeAvoid(avoidsNative()); dirty = true;
         }
         // 单卡便捷入口；返回的槽位可继续设置副标题、页脚等，提交会合并到下一帧。
         static method showTitle(integer source, string title) -> tooltipV2 {
@@ -209,7 +223,13 @@ library TooltipHub requires TooltipV2, Hardware, FrameCoordinates {
             totalWidth = w; totalHeight = h;
             right = x; bottom = y;
             if (topAligned) { bottom = y-h; }
-            if (placement == 4) {
+            if (placement == NATIVE_INSET) {
+                right = 0.8-x*sx;
+            } else if (placement == RIGHT_BOTTOM) {
+                if (nearFrame == 0) { hideAll(); return true; }
+                right = frameCoordinates.centerRealCoordinate(nearFrame,true)+DzFrameGetRealWidth(nearFrame)*0.5+ICON_GAP*sx+w;
+                bottom = frameCoordinates.centerRealCoordinate(nearFrame,false)-DzFrameGetRealHeight(nearFrame)*0.5;
+            } else if (placement == 4) {
                 if (nearFrame == 0) { hideAll(); return true; }
                 right = frameCoordinates.centerRealCoordinate(nearFrame,true) + w*0.5;
                 bottom = frameCoordinates.centerRealCoordinate(nearFrame,false) - DzFrameGetRealHeight(nearFrame)*0.5 - BELOW_GAP - h;
@@ -260,8 +280,9 @@ library TooltipHub requires TooltipV2, Hardware, FrameCoordinates {
                 }
             }
             if (placement != 2 && placement != PANEL_ICON) {
-                right = RMaxBJ(0.01+w,RMinBJ(0.79,right));
-                bottom = RMaxBJ(0.01,RMinBJ(0.59-h,bottom));
+                // 右边距模式以主卡为准，窄屏的左列不能把主卡推回被避让的区域。
+                if (placement != NATIVE_INSET) { right = RMaxBJ(0.01+w,RMinBJ(0.79,right)); }
+                if (placement != RIGHT_BOTTOM) { bottom = RMaxBJ(0.01,RMinBJ(0.59-h,bottom)); }
             }
             for (0 <= i < size) { active[i].commitPrepared(); }
             if (topAligned) { point = ANCHOR_TOPRIGHT; bottom += h; }
@@ -277,7 +298,7 @@ library TooltipHub requires TooltipV2, Hardware, FrameCoordinates {
                 }
             }
             for (0 <= i < size) { active[i].show(true); }
-            nativeAvoid(placement == 0 || placement == 4 || placement == PANEL_ICON);
+            nativeAvoid(avoidsNative());
             shownPlacement = placement; shownFrame = nearFrame; shownPanel = nearPanel;
             shownX = x; shownY = y; shownTop = topAligned;
             seenRevision = tooltipV2.managedRevision; dirty = false;

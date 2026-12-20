@@ -371,12 +371,47 @@ library UTTooltipHub requires HeroSelector,UIDialog,TooltipHub,Selector,Museum,S
                 showButtonTip(leftButton.ui,false);
             } else if (stage==52) {
                 checkButtonTip(leftButton.ui,false,false,"center line single");
+                tipUI.begin(leftButton.ui);
+                // 模拟 5:4 双列提示，左列超过屏幕时主卡仍保持指定边距。
+                tip=tipUI.slot(0).layoutText("固定边距","","物品").setScaleX(16./15.);
+                side=tipUI.slot(1).layoutText("副卡","","套装").setScaleX(16./15.);
+                tipUI.placeNativeInset(0.28425);
+                tipUI.commit();
+                check(tipUI.isNativeHidden(),"inset hides native immediately");
+            } else if (stage==53) {
+                ready("native inset");
+                check(RAbsBJ(DzFrameGetPointX(tip.getRoot(),ANCHOR_BOTTOMRIGHT)-0.4968)<0.0001 &&
+                    RAbsBJ(DzFrameGetPointY(tip.getRoot(),ANCHOR_BOTTOMRIGHT)-0.1675)<0.0001 &&
+                    tipUI.isNativeHidden(),"inset scales from right at default bottom");
+                tipUI.begin(leftButton.ui);
+                tip=tipUI.slot(0).layoutText("右侧","","一行").setScaleX(0.75);
+                tipUI.placeRightOfFrameBottom(leftButton.ui);
+                tipUI.commit();
+                check(!tipUI.isNativeHidden(),"right side restores native immediately");
+            } else if (stage==54 || stage==55) {
+                ready("right bottom");
+                check(RAbsBJ(DzFrameGetPointX(tip.getRoot(),ANCHOR_BOTTOMRIGHT)-tipUI.getWidth()-0.4195)<0.0001 &&
+                    RAbsBJ(DzFrameGetPointY(tip.getRoot(),ANCHOR_BOTTOMRIGHT)-0.282)<0.0001,
+                    "right bottom stays fixed across height changes");
+                if (stage==54) {
+                    tipUI.begin(leftButton.ui);
+                    tip=tipUI.slot(0).layoutText("右侧","","第一行|n第二行|n第三行").setScaleX(0.75);
+                    tipUI.placeRightOfFrameBottom(leftButton.ui);
+                    tipUI.commit();
+                } else {
+                    tip=tipUI.showText(rightButton.ui,"默认","","切换来源");
+                }
+            } else if (stage==56) {
+                ready("default after anchored tooltip");
+                check(RAbsBJ(DzFrameGetPointX(tip.getRoot(),ANCHOR_BOTTOMRIGHT)-0.786)<0.0001 &&
+                    RAbsBJ(DzFrameGetPointY(tip.getRoot(),ANCHOR_BOTTOMRIGHT)-0.1675)<0.0001 &&
+                    tipUI.isNativeHidden(),"default placement and native avoidance restored");
                 tipUI.hideAll();
                 leftButton.destroy(); leftButton=0;
                 rightButton.destroy(); rightButton=0;
             }
         }
-        if (stage==52) {
+        if (stage==56) {
             probe=CreateUnit(Player(PLAYER_NEUTRAL_PASSIVE),'hfoo',0,0,0);
             check(probe!=null,"synchronized unit remains available after local UI");
             Trace("[TIPCOMP_SYNC] unit="+I2S(GetHandleId(probe)));
