@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 $m=Get-Content (Join-Path $SessionPath 'session.json') -Raw|ConvertFrom-Json
 if($m.ownerId -cne $OwnerId){throw 'Session owner mismatch; no process was stopped.'}
 if($m.environment -notin @('A','B')){throw 'Unknown pool environment'}
-$root='D:\War3\tools\LanTest\pool\'+$m.environment
+$root='D:\War3LanTest\pool\'+$m.environment
 . (Join-Path $PSScriptRoot 'ProcessIdentity.ps1')
 $session=(Resolve-Path -LiteralPath $SessionPath).Path
 if(!$m.automated -or $session -ine $m.session -or (Split-Path $session -Parent) -ine (Join-Path $root 'sessions')){throw 'Not an owned automatic pool session.'}

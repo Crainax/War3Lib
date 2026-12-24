@@ -28,6 +28,9 @@
 !/tools/LanTest/pool/
 /tools/LanTest/pool/*
 !/tools/LanTest/pool/MapSnapshot.ps1
+!/tools/LanTest/Clean-LanTest.ps1
+!/tools/LanTest/pool/retention.py
+!/tools/LanTest/pool/verify_retention.py
 !/tools/LanTest/pool/Build-PrivateInput.ps1
 !/tools/LanTest/pool/Mouse/
 !/tools/LanTest/pool/PrivateDesktop/

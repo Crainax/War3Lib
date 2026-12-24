@@ -1,5 +1,9 @@
 # LAN test runner
 
+The installed runtime lives at `D:/War3LanTest`. Keep source under War3Lib's
+`tools/LanTest`. For retention, raw capture options and the read-only storage
+estimate see [Storage and evidence](pool/README.md#storage-and-evidence).
+
 ## Default automatic entry (2026-11-16)
 
 `Start-LanTest.ps1 -Automated -OwnerId <task-id>` now selects an idle A/B
@@ -36,7 +40,7 @@ OOS failure control also passed: `sessions/20261110-215012-eef794/result.json` r
 Shared War3Lib TaskLaunch supports inline selection `network=single|lan,players=1..6` with the existing selection syntax. The GUI always initializes single-player/1; neither is saved to history. Xlimon/LH multiplayer shortcuts now use the shared chooser instead of Python desktop automation. Manual launches leave clients running.
 
 ```powershell
-& D:/War3/tools/LanTest/Start-LanTest.ps1 -MapPath 'D:/path/test.w3x' -Clients 2 -LegacySizeCap -UseScriptSlots -Automated -OwnerId 'task-id' -ClientLogDirectory 'D:/game/War3Lib/logs' -CompletionPattern '\[UT_DONE\]' -TimeoutSeconds 120
+& D:/War3LanTest/Start-LanTest.ps1 -MapPath 'D:/path/test.w3x' -Clients 2 -LegacySizeCap -UseScriptSlots -Automated -OwnerId 'task-id' -ClientLogDirectory 'D:/game/War3Lib/logs' -CompletionPattern '\[UT_DONE\]' -TimeoutSeconds 120
 ```
 
 Completion logs must be fresh and uniquely identify players with `-P1.log` etc. Each requested player must finish. FAIL:/[UT_FAIL]/desync messages fail the run; tests must actually write assertions to these logs. `-SmokeSeconds 10` replaces assertion completion only for a clearly labelled SMOKE run, observing from host loading, not proving full map initialization.
@@ -50,14 +54,14 @@ Sessions are under `sessions/<timestamp-id>`, with source hash, host/client iden
 To stop a manually launched owned session:
 
 ```powershell
-& D:/War3/tools/LanTest/Stop-LanTest.ps1 -SessionPath 'D:/War3/tools/LanTest/sessions/SESSION'
+& D:/War3LanTest/Stop-LanTest.ps1 -SessionPath 'D:/War3LanTest/sessions/SESSION'
 ```
 
 Both stop helpers call `C:/Users/41399/.codex/tools/war3-test-control/Stop-Test.ps1` in script scope without spawning a console. The on-demand `Codex-War3-StopTest` task runs its embedded worker under S4U on a non-interactive desktop. Keep `-WindowStyle Hidden` off the scheduled PowerShell action because it previously failed before script execution on this machine. Keep the host executable at the fixed bin/ydhost.exe path to preserve firewall identity.
 
 ## Parallel deployment (2026-11-11)
 
-Build `native/Build.ps1 -OutputDirectory D:/War3/tools/LanTest/bin` with x86 MSVC.
+Build `native/Build.ps1 -OutputDirectory D:/War3LanTest/bin` with x86 MSVC.
 Deploy Start-LanTest.ps1 and Prepare-ParallelRuntime.ps1 beside the existing helpers.
 No original KKWE DLL/config is patched by parallel launching. Runtime files are
 refreshed into managed runtime/WE (only obsolete files inside that managed copy

@@ -10,6 +10,7 @@ param(
     [switch]$UseScriptSlots,
     [switch]$LegacySizeCap,
     [string]$MousePlan,
+    [switch]$KeepRawFrame,
     [ValidateRange(0,120)][int]$SmokeSeconds = 0
 )
 #requires -Version 7.0
@@ -22,6 +23,7 @@ if ($Scene -notmatch '^[\p{L}\p{N}_-]+$') { throw 'Use letters, numbers, undersc
 $project = Get-Item -LiteralPath $ProjectPath
 $options = @{
     Scene = $Scene
+    KeepRawFrame = [bool]$KeepRawFrame
     Project = $project.Name
     ReadyPattern = [regex]::new([string]$ReadyPattern)
     CaptureAfterPlan = [bool]$SmokeSeconds
@@ -52,14 +54,14 @@ $previous = $env:WAR3_FRAME_DIRECTORY
 try {
     if ($SmokeSeconds) {
         # Use the packaged map as-is, without modifying even a temporary copy.
-        & 'D:/War3/tools/LanTest/pool/Start-PoolTest.ps1' @run
+        & 'D:/War3LanTest/pool/Start-PoolTest.ps1' @run
         return
     }
     [IO.File]::Copy((Resolve-Path -LiteralPath $MapPath).Path, $visualMap, $false)
     & 'D:/War3/tools/w3x2lni/bin/w3x2lni-lua.exe' (Join-Path $PSScriptRoot 'quiet_test_output.lua') $visualMap
     if ($LASTEXITCODE -ne 0) { throw 'Visual test map preparation failed.' }
     $run.MapPath = $visualMap
-    & 'D:/War3/tools/LanTest/pool/Start-PoolTest.ps1' @run
+    & 'D:/War3LanTest/pool/Start-PoolTest.ps1' @run
 } finally {
     $env:WAR3_FRAME_DIRECTORY = $previous
     if (Test-Path -LiteralPath $visualMap) { Remove-Item -LiteralPath $visualMap }

@@ -2,7 +2,7 @@ param($Phase, $SessionPath, $GamePath, $MapPath, $Clients, $Options)
 $ErrorActionPreference = 'Stop'
 $session = Get-Item -LiteralPath $SessionPath
 $poolRoot = $session.Parent.Parent
-if ($poolRoot.FullName -notin 'D:\War3\tools\LanTest\pool\A','D:\War3\tools\LanTest\pool\B' -or
+if ($poolRoot.FullName -notin 'D:\War3LanTest\pool\A','D:\War3LanTest\pool\B' -or
     $session.Parent.Name -ne 'sessions' -or $GamePath -ne (Join-Path $poolRoot.FullName 'Game') -or $Clients -ne 1) {
     throw 'Expected a single-client private pool session.'
 }
@@ -84,11 +84,27 @@ switch ($Phase) {
             }
             Start-Sleep -Milliseconds 250
         }
-        $folder = Join-Path 'D:/War3/Reports' $Options.Project 'UI截图' $Options.Scene
+        # 一级目录必须为项目名，禁止在 Reports 根目录平铺 <项目>-<特性> 目录，禁止存入超过 20 MB 的压缩包。
+        $reportProject = [string]$Options.Project
+        $reportScene = [string]$Options.Scene
+        if ($reportProject -match '^(LuaLib|War3Lib|LHLua|Xlimon|LH|LuaScaffold|PhantomOrbit|Terrain|VFX)-.+$') {
+            $reportProject = $Matches[1]
+        } elseif ($reportProject -in 'AdaptiveUI','loot-toast-work') {
+            $reportProject = 'LuaLib'
+        } elseif ($reportProject -in 'CenterBase','XlimonArena','BSA','FMG','IF','JS' -or $MapPath -match '^D:[\\/]War3Terrain[\\/]') {
+            $reportProject = 'Terrain'
+        }
+        if ($reportProject -ne $Options.Project) { $reportScene = "$($Options.Project)-$reportScene" }
+        foreach ($part in $reportProject,$reportScene) {
+            if ([string]::IsNullOrWhiteSpace($part) -or $part -match '[\\/:*?"<>|]|[. ]$') { throw 'Invalid report path segment.' }
+        }
+        $folder = Join-Path 'F:/War3Data/Reports' $reportProject 'UI截图' $reportScene
         $null = [IO.Directory]::CreateDirectory($folder)
         $preview = Join-Path $folder ($session.Name + '.jpg')
-        & python (Join-Path $PSScriptRoot 'compress_frame.py') $frame $preview
+        $policy = if ($Options['KeepRawFrame']) { 'keep' } else { 'release' }
+        & python (Join-Path $PSScriptRoot 'compress_frame.py') $frame $preview $policy
         if ($LASTEXITCODE -ne 0) { throw 'Could not publish JPEG.' }
+        Write-Output $preview
     }
     Finalize {
         if (Test-Path -LiteralPath $installed) {

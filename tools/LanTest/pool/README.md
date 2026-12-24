@@ -5,7 +5,7 @@ are occupied it queues. `-PoolEnvironment A|B` pins an environment. Manual and
 PrepareOnly calls retain the original entry behavior. Windows PowerShell callers
 are bridged to PowerShell 7 through a serialized request, without shell string
 interpolation. The direct pool entry accepts `-Environment Auto|A|B`.
-The pool uses fixed directories `D:/War3/tools/LanTest/pool/A` and `B`.
+The pool uses fixed directories `D:/War3LanTest/pool/A` and `B`.
 
 Maps are frozen in `pool/snapshots/<id>` before queue admission. Overwriting the
 original build while waiting cannot change that task's map. After successful
@@ -25,6 +25,34 @@ must never clean another session or mutate the human game directory. LHLua uses
 this for immutable source snapshots, digest acknowledgements and j2b restoration.
 
 Automatic clients run on separate private Win32 desktops with OpenGL. The runner records the renderer under `projectConfiguration.renderer`. Visible diagnostic runs require explicit `-InteractiveDesktop` and use strict admission.
+
+## Storage and evidence
+
+Run `pwsh -File D:/War3LanTest/Clean-LanTest.ps1 -Analyze` for a read-only
+summary of logical bytes by directory (`usage`), eligible pool history and
+private single-player copies (`totalBytes`), and reasons for protected records. `-Apply` runs the same checks under the
+maintenance lock. The automated runner calls `-Daily` after releasing the room
+and the frozen map. No scheduled maintenance task is required.
+
+* Inside the lease, verified client shutdown, adapter finalization and log
+  publication precede reclamation. `retention.json` records raw frame and
+  plugin bytes reclaimed. Only the known extracted plugin pair for a recorded
+  PID, with matching hashes and timestamps inside its lifetime, is eligible.
+* The visual skill verifies and hashes the published JPEG and writes
+  `capture.json`. After PASS or SMOKE the matching `render.ppm` is removed.
+  Use `-KeepRawFrame` for pixel inspection. Missing or changed previews leave
+  the original intact. An explicitly retained raw frame protects its
+  session while present. Moving it to an archive restores the normal expiry.
+* Closed, verified PASS and SMOKE sessions expire after seven days. FAIL
+  expires after 30 days. Associated tickets leave with the session. Unassigned
+  cancelled/deferred tickets expire after seven days if their snapshot is gone.
+  Place `.keep` in the session directory before expiry to pin evidence.
+  Archive evidence before expiry in consumers that depend on it.
+* Only terminal, owned records with unambiguous cleanup and paths qualify.
+  Unknown files, links, pending snapshots, active rooms and incomplete cleanup
+  stay in place. Project archives, published JPEGs and manual game files are
+  outside this policy. Private single-player WE copies and maps are reclaimed
+  separately under the startup lock only when all games and launchers are gone.
 
 ## Isolation
 

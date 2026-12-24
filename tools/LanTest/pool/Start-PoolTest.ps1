@@ -27,7 +27,7 @@ if ($privateLaunch) {
  $Renderer='OpenGL'
  if(!(Test-Path -LiteralPath "$PSScriptRoot/PrivateDesktop/bin/pool_desktop.exe" -PathType Leaf)){throw 'Private desktop launcher missing. No game launched.'}
 }
-$base='D:/War3/tools/LanTest';$pool=Join-Path $base 'pool'
+$base='D:/War3LanTest';$pool=Join-Path $base 'pool'
 $map=(Resolve-Path -LiteralPath $MapPath).Path
 if([IO.Path]::GetExtension($map) -notin '.w3x','.w3m'){throw 'Provide a packaged .w3x/.w3m map.'}
 if($MapConfigOverride){$MapConfigOverride=(Resolve-Path $MapConfigOverride).Path}
@@ -50,7 +50,7 @@ foreach($name in 'A','B'){
  if([IO.Path]::GetFullPath($root) -ine $config.root -or $config.game -ine (Join-Path $config.root 'Game') -or $config.we -ine (Join-Path $config.root 'WE') -or $config.registryHive -cne ('Software\CodexWar3Pool\'+$name)){throw 'Pool manifest isolation paths mismatch'}
  $port=if($name -eq 'A'){16112}else{16212}
  if($config.udpPort -ne $port -or $config.tcpPort -ne ($port+1)){throw 'Pool manifest port mismatch'}
- if(!$worker.Contains('D:\War3\tools\LanTest\pool\'+$name+'\Game\war3.exe')){throw 'Install the reviewed pool cleanup allowlist before launching a game.'}
+ if(!$worker.Contains('D:\War3LanTest\pool\'+$name+'\Game\war3.exe')){throw 'Install the reviewed pool cleanup allowlist before launching a game.'}
  $environments[$name]=$config
 }
 . (Join-Path $PSScriptRoot 'PoolQueue.ps1')
@@ -169,7 +169,7 @@ try {
     if($mouseState.dll){Restore-PoolMouse $mouseState $session}
    }
   }catch{
-   @{status='FAIL';message=('Runtime adapter finalization failed: '+$_.Exception.Message)}|ConvertTo-Json|Set-Content (Join-Path $session 'result.json')
+   @{status='FAIL';finalizationFailed=$true;message=('Runtime adapter finalization failed: '+$_.Exception.Message)}|ConvertTo-Json|Set-Content (Join-Path $session 'result.json')
    throw
   }
   finally{
@@ -186,6 +186,13 @@ try {
      # Keep these runs (including failure evidence) out of manual game directories.
      Publish-PoolLogs $m @{root=$e.root;game=$e.game;sourceGame=$session}
     }else{Publish-PoolLogs $m $e}
+    # Keep cleanup inside the lease and after adapter finalization and evidence publication.
+    if($privateLaunch -and (Test-Path -LiteralPath "$session/map-cleanup.json")){
+     try{
+      & python -I -B -X utf8 "$pool/retention.py" --complete $session | ForEach-Object {Write-Host "[LanTest] $_"}
+      if($LASTEXITCODE){Write-Warning "Session retention deferred: $session"}
+     }catch{Write-Warning "Session retention deferred: $_"}
+    }
    }}
    finally{
     try{foreach($desktop in $desktops){$desktop.Dispose()}}
@@ -198,4 +205,8 @@ try {
  $safe=(!$m -or ((Test-Path (Join-Path $session 'cleanup.json')) -and (Get-Content (Join-Path $session 'cleanup.json') -Raw|ConvertFrom-Json).success))
  if($safe){Remove-PoolMapSnapshot $snapshot (Join-Path $pool 'snapshots') $OwnerId}
  else{Write-Warning "Cleanup incomplete; frozen map retained: $($snapshot.path)"}
+ if($safe -and $lease -and $privateLaunch){
+  try{& "$base/Clean-LanTest.ps1" -Daily}
+  catch{Write-Warning "History cleanup deferred: $_"}
+ }
 }
