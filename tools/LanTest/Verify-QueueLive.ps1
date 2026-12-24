@@ -11,7 +11,7 @@ param([string]$Owner,[string]$Evidence,[int]$QueueSeconds)
 $ErrorActionPreference='Stop'
 $code=0
 try {
- & D:/War3/Tools/LanTest/Start-LanTest.ps1 -MapPath D:/War3/Tools/LanTest/probes/parallel/Runtime-Two.w3x -Clients 2 -ProjectPath D:/War3/Library/War3Lib -LegacySizeCap -UseScriptSlots -Automated -OwnerId $Owner -QueueTimeoutSeconds $QueueSeconds -ClientLogDirectory 'D:/Program Files (x86)/Warcraft III Frozen Throne/War3Lib/日志' -CompletionPattern '\[UT_DONE\] ParallelProbe' -TimeoutSeconds 120
+ & D:/War3LanTest/Start-LanTest.ps1 -MapPath D:/War3LanTest/probes/parallel/Runtime-Two.w3x -Clients 2 -ProjectPath D:/War3/Library/War3Lib -LegacySizeCap -UseScriptSlots -Automated -OwnerId $Owner -QueueTimeoutSeconds $QueueSeconds -ClientLogDirectory 'D:/Program Files (x86)/Warcraft III Frozen Throne/War3Lib/日志' -CompletionPattern '\[UT_DONE\] ParallelProbe' -TimeoutSeconds 120
 } catch { $code=1; Write-Output $_.Exception.ToString() }
 finally { @{owner=$Owner;exitCode=$code;utc=[datetime]::UtcNow.ToString('o')} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $Evidence ($Owner+'.exit.json')) -Encoding UTF8 }
 exit $code

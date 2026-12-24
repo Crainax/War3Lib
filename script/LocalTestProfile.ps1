@@ -46,7 +46,7 @@ function Write-ProfileText([string]$File, [string]$Text) {
 function Get-RunningProfileGame {
     Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'war3.exe' -or $_.Name -like 'Warcraft*' }
 }
-function Test-IsolatedProfileGame($Process,[string]$PoolRoot='D:\War3\tools\LanTest\pool') {
+function Test-IsolatedProfileGame($Process,[string]$PoolRoot='D:\War3LanTest\pool') {
     # Only the two fixed private game executables can bypass human profile protection.
     foreach($name in 'A','B') {
         $root=Join-Path $PoolRoot $name

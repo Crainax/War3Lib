@@ -11,8 +11,8 @@ int wmain(int argc,wchar_t** argv){
 #ifdef LANTEST_PRIVATE_DESKTOP
  // Private automated LanTest only. No desktop switch, no changes to the input desktop.
  if(argc!=5 || wcscmp(argv[3],L"-launchwar3 -window -auto") ||
-    (_wcsicmp(argv[1],L"D:\\War3\\tools\\LanTest\\pool\\A\\WE\\bin\\YDWEConfig.exe") &&
-     _wcsicmp(argv[1],L"D:\\War3\\tools\\LanTest\\pool\\B\\WE\\bin\\YDWEConfig.exe")) ||
+    (_wcsicmp(argv[1],L"D:\\War3LanTest\\pool\\A\\WE\\bin\\YDWEConfig.exe") &&
+     _wcsicmp(argv[1],L"D:\\War3LanTest\\pool\\B\\WE\\bin\\YDWEConfig.exe")) ||
     wcsncmp(argv[4],L"LanTest-",8) || wcslen(argv[4])!=40 ||
     wcsspn(argv[4]+8,L"0123456789abcdef")!=32) return 7;
  si.lpDesktop=argv[4];

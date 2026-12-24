@@ -138,7 +138,7 @@ if(Test-Path $pending){throw 'Observed launch did not clear marker'}
 $blocked=$false
 try { Switch-LocalTestProfile $lh $game $we } catch { if($_ -match 'environment is busy'){$blocked=$true}else{throw} }
 if(!$blocked -or (Get-ProfileHash $active) -ne $before){throw 'Running game allowed a switch'}
-function Get-RunningProfileGame { foreach($name in 'A','B'){[pscustomobject]@{Name='war3.exe';ProcessId=10;ParentProcessId=20;CreationDate=[datetime]::UtcNow;ExecutablePath="D:\War3\tools\LanTest\pool\$name\Game\war3.exe"}} }
+function Get-RunningProfileGame { foreach($name in 'A','B'){[pscustomobject]@{Name='war3.exe';ProcessId=10;ParentProcessId=20;CreationDate=[datetime]::UtcNow;ExecutablePath="D:\War3LanTest\pool\$name\Game\war3.exe"}} }
 Switch-LocalTestProfile $lh $game $we
 Write-ProfileText $pending '{}'
 $blocked=$false

@@ -1,4 +1,4 @@
-param([ValidateSet('A','B')][string[]]$Environment=@('A','B'),[string]$Root='D:/War3/tools/LanTest/pool',
+param([ValidateSet('A','B')][string[]]$Environment=@('A','B'),[string]$Root='D:/War3LanTest/pool',
  [string]$GameSource='D:/Program Files (x86)/Warcraft III Frozen Throne',[string]$WESource='D:/WE/KKWE_Plugin')
 $ErrorActionPreference='Stop'
 foreach($name in $Environment){

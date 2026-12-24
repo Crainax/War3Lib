@@ -1,6 +1,6 @@
 param([int]$QueueTimeoutSeconds=60)
 $ErrorActionPreference='Stop'
-$root='D:\War3\tools\LanTest\pool'
+$root='D:\War3LanTest\pool'
 . (Join-Path $PSScriptRoot 'PoolQueue.ps1')
 $realKey='HKCU:\Software\Blizzard Entertainment\Warcraft III'
 $before=Get-ItemProperty $realKey|Select-Object InstallPath,PoolIsolationProbe|ConvertTo-Json -Compress

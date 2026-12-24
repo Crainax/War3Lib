@@ -1,6 +1,6 @@
 param([ValidateRange(1,86400)][int]$QueueTimeoutSeconds=3600)
 $ErrorActionPreference='Stop'
-$root='D:/War3/tools/LanTest'
+$root='D:/War3LanTest'
 $map=Join-Path $root 'probes/parallel/Runtime-Two.w3x'
 $owner='war3-double-'+[guid]::NewGuid().ToString('N')
 & (Join-Path $root 'Start-LanTest.ps1') -Automated -OwnerId $owner -MapPath $map -Clients 2 -ProjectPath (Split-Path $PSScriptRoot -Parent) -LegacySizeCap -UseScriptSlots -CompletionPattern '\[UT_DONE\] ParallelProbe local=P[12]' -TimeoutSeconds 150 -QueueTimeoutSeconds $QueueTimeoutSeconds

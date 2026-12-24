@@ -1,4 +1,4 @@
-param([string]$OutputDirectory='D:/War3/tools/LanTest/pool/bin')
+param([string]$OutputDirectory='D:/War3LanTest/pool/bin')
 $ErrorActionPreference='Stop'
 $null=New-Item -ItemType Directory -Force $OutputDirectory
 $out=(Resolve-Path $OutputDirectory).Path

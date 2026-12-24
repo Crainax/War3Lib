@@ -45,9 +45,9 @@ extern "C" __declspec(dllexport) void Initialize() {
         !readSetting(L"WAR3_POOL_ROOM", room) || wcsncmp(room,L"Pool-",5) ||
         wcslen(room) != 29 || wcsspn(room+5, L"0123456789abcdefAB-") != 24) return;
     wchar_t game[MAX_PATH], evidence[MAX_PATH];
-    swprintf_s(game, L"D:\\War3\\tools\\LanTest\\pool\\%c\\Game\\war3.exe", room[21]);
+    swprintf_s(game, L"D:\\War3LanTest\\pool\\%c\\Game\\war3.exe", room[21]);
     if ((room[21] != 'A' && room[21] != 'B') || _wcsicmp(game, image)) return;
-    swprintf_s(evidence, L"D:\\War3\\tools\\LanTest\\pool\\%c\\sessions\\%s\\mouse-%s.log",
+    swprintf_s(evidence, L"D:\\War3LanTest\\pool\\%c\\sessions\\%s\\mouse-%s.log",
                room[21], room+5, slot);
     initialized = true;
     if (!patch(GetModuleHandleW(L"Game.dll"), "GetCursorPos", 0, (void*)readMouse)) return;

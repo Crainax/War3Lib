@@ -3,8 +3,8 @@ $controlRoot = '__CONTROL_ROOT__'
 $allowedSid = '__USER_SID__'
 $allowedExecutables = @(
     'D:\Program Files (x86)\Warcraft III Frozen Throne\war3.exe',
-    'D:\War3\tools\LanTest\pool\A\Game\war3.exe',
-    'D:\War3\tools\LanTest\pool\B\Game\war3.exe'
+    'D:\War3LanTest\pool\A\Game\war3.exe',
+    'D:\War3LanTest\pool\B\Game\war3.exe'
 )
 $requestPath = Join-Path $controlRoot 'request.json'
 $resultPath = Join-Path $controlRoot 'result.json'

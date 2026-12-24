@@ -8,6 +8,10 @@ Status (2026-11-10): installed and end-to-end validated. From an unelevated agen
 
 Resolved startup issue: initial task returned -1 before worker execution. Controlled temporary Task Scheduler tests isolated `-WindowStyle Hidden`: same short PowerShell payload succeeded without this flag (exit 0), failed with it (exit -1). Installer omits the flag and performs a non-game rejection self-test. Diagnostic tasks were removed. Syntax, non-game rejection and expired-request checks passed.
 
+The current A/B executable allowlist is under `D:/War3LanTest/pool`.
+The task embeds the reviewed worker. A change to the script on disk takes
+effect only after the administrator updates the existing S4U task.
+
 ## Install once
 
 Run in an elevated Windows PowerShell as the original user (SID ending 1001):

@@ -87,7 +87,7 @@ function Get-PoolInputSummary($Plan) {
 
 function Install-PoolMouse($State,$Manifest,$Plan) {
     $session = $Manifest.session
-    $root = "D:\War3\tools\LanTest\pool\$($Manifest.environment)"
+    $root = "D:\War3LanTest\pool\$($Manifest.environment)"
     if ($Manifest.environment -cnotin 'A','B' -or $Manifest.wePath -ine "$root\WE" -or
         $Manifest.gamePath -ine "$root\Game" -or (Split-Path $session -Parent) -ine "$root\sessions" -or
         !$Manifest.automated -or !$Manifest.autoJoin) { throw 'Unexpected mouse environment' }

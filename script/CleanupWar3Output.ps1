@@ -56,7 +56,7 @@ try {
             if($p.Name -in 'lua.exe','w3x2lni-lua.exe','w2l.exe','vjassc.exe' -and $p.CommandLine -and $p.CommandLine.Replace('/','\').IndexOf($project,[StringComparison]::OrdinalIgnoreCase) -ge 0){$reason='project build active'}
         }
         foreach($environment in 'A','B'){
-            foreach($manifestFile in Get-ChildItem "D:/War3/tools/LanTest/pool/$environment/sessions" -Filter session.json -Recurse){
+            foreach($manifestFile in Get-ChildItem "D:/War3LanTest/pool/$environment/sessions" -Filter session.json -Recurse){
                 try{
                     $cached=$manifestCache[$manifestFile.FullName]
                     if(!$cached -or $cached.stamp -ne $manifestFile.LastWriteTimeUtc.Ticks){
@@ -70,7 +70,7 @@ try {
                 }
             }
         }
-        foreach($queue in 'D:/War3/tools/LanTest/pool/queue','D:/War3/tools/LanTest/queue'){
+        foreach($queue in 'D:/War3LanTest/pool/queue','D:/War3LanTest/queue'){
             foreach($ticket in Get-ChildItem $queue -Filter '*.json' -ErrorAction SilentlyContinue){
                 try{$r=Get-Content $ticket.FullName -Raw|ConvertFrom-Json}catch{$reason='unreadable queue ticket';continue}
                 if($r.state -notin 'WAITING','RUNNING'){continue}
