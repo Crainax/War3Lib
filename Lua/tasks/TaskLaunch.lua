@@ -15,6 +15,8 @@ local activePlatform = 'kk'
 local activeNetwork = 'single'
 local activePlayers = 1
 local sourceProject
+local terrain = require 'Lua.compile.BuildTerrain'
+local session
 
 local runtimeProfile = require "Lua.compile.RuntimeProfile"
 local taskStartClock = nil
@@ -34,7 +36,7 @@ local actions = {
 	{ value = "start", label = "全量启动" },
 	{ value = "incremental", label = "增量启动" },
 	{ value = "compile", label = "仅编译" },
-	{ value = "legacy", label = "老地图启动" },
+	{ value = "legacy", label = "启动已有地图" },
 }
 
 local compilers = {
@@ -213,6 +215,7 @@ local function writeSelectionFile(filePath, selection)
 	file:write("action=", selection.action, "\n")
 	file:write("version=", selection.version, "\n")
 	file:write("compiler=", selection.compiler, "\n")
+    if selection.terrain then file:write("terrain=", selection.terrain, "\n") end
     if buildPlatform.enabled(sourceProject or path.project) then file:write('platform=', selection.platform or 'kk', '\n') end
     if isWar3Lib() then
         file:write("engine=", selection.engine, "\n")
@@ -337,6 +340,7 @@ end
 local function initBuildVersion(version)
 	path.init(root, projectPath, we, gamePath)
 	tc.ChangeBuildVersion(versionLabels[version])
+    if session then path.terrainSlot = version .. "/" .. session.mode end
 end
 
 local function applyCompilerOptions(compilerName)
@@ -360,6 +364,10 @@ local function applyCompilerOptions(compilerName)
 end
 
 local function slkSlot(version)
+    if session then return session:slot(path.mapName) end
+    if terrain.enabled(sourceProject) then
+        return sourceProject..'/Output/launcher/slk/'..version..'/'..terrain.default(sourceProject)..'/'..path.mapName..'_slk.w3x'
+    end
     if activePlatform == '11' then return buildPlatform.slot(sourceProject, version, path.mapName, activePlatform) end
     if isWar3Lib() then path.testScenario = activeScenario end
 	if isWar3Lib() then return launcher_artifact.map_path(path.project) end
@@ -367,10 +375,11 @@ local function slkSlot(version)
 end
 
 local function slotDisplay(version, suffix)
-	return version .. "/" .. path.mapName .. suffix .. buildPlatform.suffix(activePlatform) .. ".w3x"
+	return version .. "/" .. (session and (session.mode .. '/') or '') .. path.mapName .. suffix .. buildPlatform.suffix(activePlatform) .. ".w3x"
 end
 
 local function versionStateFile()
+    if session then return sourceProject..'/Output/launcher/version_state_'..session.mode..'.txt' end
     if activePlatform == '11' then return sourceProject .. '/Output/launcher/version_state_11.txt' end
     if isWar3Lib() then path.testScenario = activeScenario end
 	return path.project .. "/Output/launcher/" .. (isWar3Lib() and ("engines/" .. runtimeProfile.key(activeEngine) .. "/") or "") .. "version_state.txt"
@@ -417,6 +426,11 @@ local function updateVersionState(version, updateFull, updateModified)
 end
 
 local function copyPackagedSlkToSlots(version)
+    if session then
+        local slot = slkSlot(version)
+        session:run('publish', slot)
+        return true, slot
+    end
 	local map = path.project .. "/" .. path.mapName .. "_slk.w3x"
     if activePlatform == '11' then
         local slot = slkSlot(version)
@@ -487,11 +501,13 @@ end
 
 local function startSelectedMap(slot, label)
     if options.noLaunch then print('[仅构建，不启动游戏] '..slot); return true end
+    -- LocalTestProfile and LanTest need the actual project's CloudScripts / INI.
+    local launchRoot = session and sourceProject or path.project
     if activeNetwork == "lan" then
-        local cmd = string.format('powershell -NoProfile -ExecutionPolicy Bypass -File "D:/War3LanTest/Start-LanTest.ps1" -MapPath "%s" -Clients %d -ProjectPath "%s" -GamePath "%s" -WEPath "%s" -LegacySizeCap -UseScriptSlots', slot, activePlayers, path.project, path.gamePath, path.we)
+        local cmd = string.format('powershell -NoProfile -ExecutionPolicy Bypass -File "D:/War3LanTest/Start-LanTest.ps1" -MapPath "%s" -Clients %d -ProjectPath "%s" -GamePath "%s" -WEPath "%s" -LegacySizeCap%s', slot, activePlayers, launchRoot, path.gamePath, path.we, session and '' or ' -UseScriptSlots')
         return commandSucceeded(os.execute(cmd))
     end
-    return launcher.StartWar3File(slot, label)
+    return launcher.StartWar3File(slot, label, launchRoot)
 end
 
 local function runCompile(selection)
@@ -531,9 +547,10 @@ local function runStart(selection)
 end
 
 local function runIncrementalStart(selection)
-	initBuildVersion(selection.version)
+    initBuildVersion(selection.version)
+    if session then session:run('verify', slkSlot(selection.version)) end
 	applyCompilerOptions(selection.compiler)
-    if activePlatform == '11' and not buildPlatform.matches(slkSlot(selection.version), selection.version) then
+    if not session and activePlatform == '11' and not buildPlatform.matches(slkSlot(selection.version), selection.version) then
         print('[11增量] 缺少匹配平台的基包标记，请先全量构建11。')
         return false
     end
@@ -560,10 +577,16 @@ local function runIncrementalStart(selection)
 	if isWar3Lib() then runtimeProfile.stage(activeEngine) end
 	utr.copyResourceFiles()
 	if isWar3Lib() then launcher_artifact.invalidate(path.project) end
-	if not updateMapIncrementallyWithStorm(slot) then
+	local target = slot
+    if session then
+        target = session.stage..'/'..path.mapName..'_slk.w3x'
+        if not forceCopyBin(slot, target) then return false end
+    end
+    if not updateMapIncrementallyWithStorm(target) then
 		return false
 	end
-    if activePlatform == '11' then buildPlatform.mark(slot, selection.version, path.project) end
+    if session then session:run('publish', slot) end
+    if not session and activePlatform == '11' then buildPlatform.mark(slot, selection.version, path.project) end
     if isWar3Lib() then launcher_artifact.mark(path.project, activeEngine, unit_test_target.selected(path.project, activeScenario), selection.version) end
 	local started = startSelectedMap(slot, slotDisplay(selection.version, "_slk"))
 	if started then
@@ -573,8 +596,13 @@ local function runIncrementalStart(selection)
 end
 
 local function runLegacyStart(selection)
-	initPathOnly(selection.version)
-    if activePlatform == '11' and not buildPlatform.matches(slkSlot(selection.version), selection.version) then
+    initPathOnly(selection.version)
+    if session then
+        local slot = slkSlot(selection.version)
+        session:run('verify', slot)
+        return startSelectedMap(slot, slotDisplay(selection.version, '_slk'))
+    end
+    if not session and activePlatform == '11' and not buildPlatform.matches(slkSlot(selection.version), selection.version) then
         print('[11旧图] 缺少匹配平台的基包标记，请先全量构建11。')
         return false
     end
@@ -584,15 +612,15 @@ local function runLegacyStart(selection)
 	end
 	local slot = slkSlot(selection.version)
 	if isWar3Lib() and not launcher_artifact.matches(path.project, activeEngine, unit_test_target.selected(path.project, activeScenario), selection.version) then
-        print('[老地图启动]当前地图与测试入口或引擎不匹配，请重新构建。')
+        print('[启动已有地图]当前地图与测试入口或引擎不匹配，请重新构建。')
         return false
     end
 	if not fu.fileExist(slot) then
-		print("[老地图启动]未找到版本专属SLK地图: " .. slot)
-		print("[老地图启动]请先用同版本的“启动地图”生成一次版本专属SLK地图")
+		print("[启动已有地图]未找到版本专属SLK地图: " .. slot)
+		print("[启动已有地图]请先用同版本的“启动地图”生成一次版本专属SLK地图")
 		return false
 	end
-	print(string.format("[矩阵启动]老地图启动: %s / %s", versionLabels[selection.version], slot))
+	print(string.format("[矩阵启动]启动已有地图: %s / %s", versionLabels[selection.version], slot))
 	return startSelectedMap(slot, slotDisplay(selection.version, "_slk"))
 end
 
@@ -690,7 +718,7 @@ local function runGui()
 		toWinPath(selectionFile),
 		toWinPath(historyFile),
 		toWinPath(stateFile),
-        isWar3Lib() and "war3lib" or (buildPlatform.enabled(path.project) and "platforms" or "default"),
+        isWar3Lib() and "war3lib" or (terrain.enabled(path.project) and terrain.default(path.project) or (buildPlatform.enabled(path.project) and "platforms" or "default")),
         toWinPath(contextFile)
 	)
 	print("[矩阵启动]打开GUI: " .. cmd)
@@ -742,14 +770,20 @@ if not selection then
 end
 
 path.init(root, projectPath, we, gamePath)
-writeSelectionFile(path.project .. "/Output/launcher/last_selection.txt", selection)
 local platformBuildLock
-if activePlatform == '11' and selection.action ~= 'legacy' then
+session = terrain.open(sourceProject, selection, selection.action == "legacy" and "existing" or nil)
+if session then
+    projectPath = selection.action == "legacy" and sourceProject or session.stage
+    selection.terrain = session.mode
+    path.agentValidation = options.noLaunch
+    path.vjasscIncrementalCacheRoot = projectPath..'/Output/.vjassc-incremental-cache'
+elseif activePlatform == '11' and selection.action ~= 'legacy' then
     platformBuildLock = buildPlatform.acquire(sourceProject, selection.version)
     projectPath = buildPlatform.stage(sourceProject, selection.version)
     print('[11隔离工作目录] '..projectPath)
     -- Shared compiler caches must remain local even when an environment override exists.
 end
+if not (session and options.noLaunch) then writeSelectionFile(sourceProject .. "/Output/launcher/last_selection.txt", selection) end
 resetTaskClock()
 
 print(string.format(
@@ -763,6 +797,7 @@ print("[Lua引擎]" .. activeEngine)
 if isWar3Lib() then print("[测试入口]" .. testTarget.selected(path.project, activeScenario)) end
 local artifact_lock = isWar3Lib() and launcher_artifact.acquire(path.project) or nil
 local run_ok, ok = pcall(runSelection, selection)
+if session then session:close() end
 if artifact_lock then artifact_lock:close() end
 if not run_ok then error(ok) end
 if platformBuildLock then

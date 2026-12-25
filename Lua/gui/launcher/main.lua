@@ -25,6 +25,8 @@ end
 local historyFile = arg[2]
 local versionStateFile = arg[3]
 local unitOnly = arg[4] == "war3lib"
+local terrainEnabled = arg[4] == 'World' or arg[4] == 'Classic'
+local terrainItems = {{value='Classic',title='原版地形 (Classic)'},{value='World',title='新版地形 (World)'}}
 local platformEnabled = arg[4] == "platforms"
 local testContextFile = arg[5]
 
@@ -34,6 +36,7 @@ local windowTitle = os.getenv("WAR3_LAUNCH_WINDOW_TITLE") or "Xlimon Launcher"
 local defaultCompiler = os.getenv("WAR3_LAUNCH_COMPILER") == "vjassc" and "vjassc" or "jasshelper"
 
 local state = {
+    terrain = terrainEnabled and arg[4] or nil,
     network = "single",
     players = "1",
 	platform = "kk", -- Deliberately not restored from history.
@@ -55,7 +58,7 @@ local actionItems = {
 	{ value = "start", title = "全量启动" },
 	{ value = "incremental", title = "增量启动" },
 	{ value = "compile", title = "仅编译" },
-	{ value = "legacy", title = "老地图启动" },
+	{ value = "legacy", title = "启动已有地图" },
 }
 
 local versionItems = {
@@ -79,7 +82,7 @@ local playerItems = {}
 for i=1,6 do playerItems[i]={value=tostring(i),title=tostring(i).."人"} end
 local titles = {
     network = {}, players = {},
-    platform = {},
+    platform = {}, terrain = {},
     scenario = {},
     engine = {},
 	action = {},
@@ -101,6 +104,7 @@ registerTitles("compiler", compilerItems)
 registerTitles("engine", engineItems)
 registerTitles("scenario", scenarioItems)
 registerTitles("platform", platformItems)
+registerTitles("terrain", terrainItems)
 
 local function readKeyValueFile(filePath)
 	local result = {}
@@ -215,8 +219,9 @@ local function updateSummary()
 	if not summaryLabel then
 		return
 	end
-    if platformEnabled then
+    if terrainEnabled or platformEnabled then
         local file = versionStateFile
+        if terrainEnabled then file = file:gsub('version_state%.txt$', 'version_state_'..state.terrain..'.txt') end
         if state.platform == '11' then file = file:gsub('version_state%.txt$', 'version_state_11.txt') end
         local values = readKeyValueFile(file)
         for _, item in ipairs(platformVersionLabels) do
@@ -226,6 +231,7 @@ local function updateSummary()
 	local actionText = titles.action[state.action]
     if state.action ~= "compile" then actionText = actionText .. " / " .. (state.network == "lan" and ("局域网" .. state.players .. "人") or "单机") end
 	local versionText = titles.version[state.version]
+    if terrainEnabled then versionText = state.terrain .. " / " .. versionText end
     if platformEnabled then versionText = titles.platform[state.platform] .. " / " .. versionText end
     if unitOnly then versionText = titles.engine[state.engine] .. " / " .. titles.scenario[state.scenario] end
 	if state.action == "legacy" then
@@ -389,6 +395,7 @@ local function writeSelection(status)
 		file:write("action=", state.action, "\n")
 		file:write("version=", state.version, "\n")
 		file:write("compiler=", state.compiler, "\n")
+        if terrainEnabled then file:write("terrain=", state.terrain, "\n") end
         if platformEnabled then file:write("platform=", state.platform, "\n") end
         if unitOnly then
             file:write("engine=", state.engine, "\n")
@@ -480,6 +487,7 @@ local function createMainView()
 	makeGroup(root, "启动动作", "action", actionItems, 160)
 	if not unitOnly then makeVersionGroup(root) end
 	makeGroup(root, "编译器", "compiler", compilerItems, 160)
+    if terrainEnabled then makeGroup(root, "地图地形", "terrain", terrainItems, 230) end
     if platformEnabled then
         makeGroup(root, "目标平台", "platform", platformItems, 160)
         root:addchildview(makeLabel("11：独立构建并加 _11 后缀；服务接口由项目适配层提供", {Height=26, MarginLeft=34}, fontTiny, "#B8C0CC"))
@@ -555,7 +563,7 @@ win:setminimizable(false)
 win:sethasshadow(true)
 local mainView = createMainView()
 win:setcontentview(mainView)
-win:setcontentsize({ width = 800, height = unitOnly and 700 or (platformEnabled and 710 or 580) })
+win:setcontentsize({ width = 800, height = unitOnly and 700 or (terrainEnabled and 670 or (platformEnabled and 710 or 580)) })
 win:center()
 function win.onclose()
 	gui.MessageLoop.quit()

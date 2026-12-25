@@ -214,10 +214,11 @@ end
 
 ---@param mapPath string
 ---@param displayName string|nil
-function launcher.StartWar3File(mapPath, displayName)
+---@param projectRoot string|nil
+function launcher.StartWar3File(mapPath, displayName, projectRoot)
 	if not require('Lua.compile.PackageValidation').check(mapPath) then return false end
 	local script = "& " .. powershellString(path.libRoot .. "/script/LocalTestProfile.ps1")
-        .. " -ProjectPath " .. powershellString(path.project)
+        .. " -ProjectPath " .. powershellString(projectRoot or path.project)
         .. " -GamePath " .. powershellString(path.gamePath)
         .. " -WEPath " .. powershellString(path.we)
         .. " -MapPath " .. powershellString(mapPath)
