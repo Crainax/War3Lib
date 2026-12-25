@@ -11,6 +11,8 @@ local function argOrEnv(index, name)
     return os.getenv(name)
 end
 
+local terrain = require 'Lua.compile.BuildTerrain'
+local terrainOptions = terrain.options(arg)
 local root, projectPath, we, gamePath
 root = argOrEnv(1, "WAR3_TASK_ROOT")
 if root == nil or root == "" then
@@ -29,6 +31,7 @@ if we == nil or we == "" then
 end
 gamePath = argOrEnv(4, "WAR3_TASK_GAME")
 
+local session = terrain.open(projectPath, terrainOptions, 'lni')
 path.init(root, projectPath, we, gamePath) -- 初始化路径
 tc.ChangeBuildVersion("正式版本")
 if backuper.StartBackup() then
@@ -45,6 +48,7 @@ else
     print("备份失败,停止LNI")
 end
 
+if session then session:close() end
 print("LNI备份任务结束!")
 print(string.format("---任务结束---[用时%.2f秒]-", os.clock() - taskStartClock))
 -- return modules

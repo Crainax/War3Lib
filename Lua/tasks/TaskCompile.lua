@@ -3,6 +3,8 @@ local path = require("Lua.path")
 local tc = require("Lua.compile.TestControl")
 local taskStartClock = os.clock()
 local root, projectPath, we, gamePath, jassCompiler
+local terrain = require 'Lua.compile.BuildTerrain'
+local terrainOptions = terrain.options(arg)
 local agentValidation = false
 for i = #arg, 1, -1 do
     if arg[i] == "--agent-validation" then
@@ -101,6 +103,11 @@ if agentValidation and jassCompiler ~= "vjassc" then
     print("error: --agent-validation requires explicit vjassc backend")
     os.exit(2)
 end
+local session = terrain.open(projectPath, terrainOptions)
+if session then
+    projectPath = session.stage
+    os.remove(projectPath..'/Output/output.j')
+end
 path.init(root, projectPath, we, gamePath)
 path.agentValidation = agentValidation
 if agentValidation then
@@ -113,6 +120,7 @@ jassCompiler = normalizeCompiler(jassCompiler)
 applyCompilerOptions(jassCompiler)
 print("[编译后端]TaskCompile使用: " .. jassCompiler)
 local success = compiler:StartCompile()
+if session then session:close() end
 
 printTaskEnd()
 os.exit(success and 0 or 1)
