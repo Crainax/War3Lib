@@ -23,19 +23,6 @@
 /OriginMap/map/war3map.j
 /ModelTest/*
 /Tools/*
-!/tools/LanTest/
-/tools/LanTest/*
-!/tools/LanTest/pool/
-/tools/LanTest/pool/*
-!/tools/LanTest/pool/MapSnapshot.ps1
-!/tools/LanTest/Clean-LanTest.ps1
-!/tools/LanTest/pool/retention.py
-!/tools/LanTest/pool/verify_retention.py
-!/tools/LanTest/pool/Build-PrivateInput.ps1
-!/tools/LanTest/pool/Mouse/
-!/tools/LanTest/pool/PrivateDesktop/
-/tools/LanTest/pool/PrivateDesktop/bin/
-!/tools/LanTest/pool/native/
 /abandon/
 .vscode/tasks.json
 /output/
@@ -52,9 +39,6 @@ Python/assets/*.png
 ~$*.xlsx
 ~$*.xls
 ~$*.xlsm
-
-!/tools/LanTest/Remove-ClosedSingleRuntime.ps1
-!/tools/LanTest/pool/ProjectLogs.ps1
 
 !/tools/font_compat_package.py
 
