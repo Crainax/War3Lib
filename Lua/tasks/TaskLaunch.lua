@@ -511,7 +511,7 @@ local function startSelectedMap(slot, label)
         local cmd = string.format('powershell -NoProfile -ExecutionPolicy Bypass -File "D:/War3LanTest/Start-LanTest.ps1" -MapPath "%s" -Clients %d -ProjectPath "%s" -GamePath "%s" -WEPath "%s" -LegacySizeCap%s', slot, activePlayers, launchRoot, path.gamePath, path.we, session and '' or ' -UseScriptSlots')
         return commandSucceeded(os.execute(cmd))
     end
-    return launcher.StartWar3File(slot, label, launchRoot)
+    return launcher.StartWar3FileAndWaitLog(slot, label, launchRoot)
 end
 
 local function runCompile(selection)

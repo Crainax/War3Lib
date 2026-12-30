@@ -118,142 +118,125 @@ end
 
 launcher.OpenWithPowerShellTail = openWithPowerShellTail
 
-local function sleepOneSecond()
-	os.execute("ping -n 2 127.0.0.1 >nul")
+
+---@class ManualWar3Session
+---@field sessionId string
+---@field slot string
+---@field pid integer
+---@field creationUtcTicks string
+---@field sessionPath string
+---@field gamePath string
+---@field logDir string
+
+---@type ManualWar3Session?
+local last_session
+
+local function manual_command(script)
+    local command = "[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); $ErrorActionPreference='Stop'; " .. script
+    return 'pwsh.exe -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand ' .. base64Encode(utf8ToUtf16Le(command))
 end
 
-local function parseLogDir()
-	local initLua = path.project .. "/script/init.lua"
-	local content = fu.GetContent(initLua) or ""
-	local rel = content:match("package%.log_dir%s*=%s*['\"]([^'\"]+)['\"]")
-		or content:match("log%.path%s*=%s*['\"]([^'\"]+)['\"]")
-	if not rel or rel == "" then
-		return nil
-	end
-	rel = rel:gsub("\\", "/"):gsub("/+$", "")
-	return normalize(path.gamePath .. "/" .. rel)
+-- 同一次调用的控制台只传固定字段，完整清单及启动前日志快照保存在 session.json。
+---@param line string
+---@return ManualWar3Session?
+local function parse_session(line)
+    local id, slot, pid, ticks, folder, game, logs = line:match(
+        '^WAR3_MANUAL_V1\t([%d%-a-f]+)\t(%a+)\t(%d+)\t(%d+)\t([^\t]+)\t([^\t]+)\t([^\t]+)$')
+    if not id or (slot ~= 'ManualPrimary' and slot ~= 'ManualSecondary') then
+        return nil
+    end
+    if normalize(folder):lower() ~= 'd:/war3lantest/sessions/' .. id or
+        normalize(logs):lower():sub(1, #normalize(game) + 1) ~= normalize(game):lower() .. '/' then
+        return nil
+    end
+    return {
+        sessionId = id, slot = slot, pid = tonumber(pid), creationUtcTicks = ticks,
+        sessionPath = folder, gamePath = game, logDir = logs,
+    }
 end
 
-local function snapshotLogFiles(logDir)
-	local result = {}
-	if not logDir then
-		return result
-	end
-	local ps = table.concat({
-		"[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false)",
-		"$dir=" .. powershellString(logDir:gsub("/", "\\")),
-		"if(Test-Path -LiteralPath $dir -PathType Container){",
-		"Get-ChildItem -LiteralPath $dir -File | ForEach-Object {",
-		"$p=$_.FullName.Replace('\\\\','/')",
-		"$t=([DateTimeOffset]$_.LastWriteTime).ToUnixTimeSeconds()",
-		"[Console]::Out.WriteLine($p + \"`t\" + $t)",
-		"}",
-		"}"
-	}, "; ")
-	local pipe = io.popen(powershellCommand(ps), "r")
-	if not pipe then
-		return result
-	end
-	for line in pipe:lines() do
-		local fullPath, modified = line:match("^(.-)\t(%d+)$")
-		if fullPath then
-			result[normalize(fullPath)] = tonumber(modified) or 0
-		end
-	end
-	pipe:close()
-	return result
+---@param session ManualWar3Session?
+---@param timeout_seconds integer?
+---@return boolean
+function launcher.WaitAndOpenNewLog(session, timeout_seconds)
+    if not session or not session.sessionPath then
+        print('[日志追踪] 无法唯一确认启动会话，跳过打开日志')
+        return false
+    end
+    local script = "& 'D:/War3LanTest/manual/Show-SessionLog.ps1' -SessionPath " .. powershellString(session.sessionPath)
+        .. ' -TimeoutSeconds ' .. tostring(math.floor(tonumber(timeout_seconds) or 60))
+    local ok, kind, code = os.execute(manual_command(script))
+    if not commandSucceeded(ok, kind, code) then
+        print('[日志追踪] 无法确认本局新日志 ' .. session.logDir)
+        return false
+    end
+    return true
 end
 
-local function newestNewLog(logDir, before, startClock)
-	local bestPath = nil
-	local bestTime = 0
-	local bestHasPlayerSuffix = false
-	for fullPath, modified in pairs(snapshotLogFiles(logDir)) do
-		if (not before[fullPath] or modified > before[fullPath]) and modified >= startClock - 2 then
-			local hasPlayerSuffix = fullPath:match("%-P%d+%.log$") ~= nil
-			if (hasPlayerSuffix and not bestHasPlayerSuffix) or (hasPlayerSuffix == bestHasPlayerSuffix and modified >= bestTime) then
-				bestPath = fullPath
-				bestTime = modified
-				bestHasPlayerSuffix = hasPlayerSuffix
-			end
-		end
-	end
-	return bestPath
-end
-
-function launcher.WaitAndOpenNewLog(before, timeoutSeconds, startClock)
-	timeoutSeconds = timeoutSeconds or 60
-	startClock = startClock or os.time()
-	local logDir = parseLogDir()
-	if not logDir then
-		print("[日志等待]未能解析日志目录,跳过打开日志")
-		return false
-	end
-
-	for _ = 1, timeoutSeconds do
-		local logPath = newestNewLog(logDir, before or {}, startClock)
-		if logPath then
-			print("[日志等待]发现新日志: " .. logPath)
-			openWithPowerShellTail(logPath)
-			return true
-		end
-		sleepOneSecond()
-	end
-
-	print("[日志等待]超时,未发现新日志: " .. logDir)
-	return false
-end
-
-function launcher.SnapshotLogs()
-	return snapshotLogFiles(parseLogDir())
-end
-
+---@return string?
 function launcher.GetLogDir()
-	return parseLogDir()
+    return last_session and last_session.logDir
 end
 
 ---@param mapPath string
 ---@param displayName string|nil
 ---@param projectRoot string|nil
+---@return boolean, ManualWar3Session?
 function launcher.StartWar3File(mapPath, displayName, projectRoot)
-	if not require('Lua.compile.PackageValidation').check(mapPath) then return false end
-	local script = "& " .. powershellString(path.libRoot .. "/script/LocalTestProfile.ps1")
-        .. " -ProjectPath " .. powershellString(projectRoot or path.project)
-        .. " -GamePath " .. powershellString(path.gamePath)
-        .. " -WEPath " .. powershellString(path.we)
-        .. " -MapPath " .. powershellString(mapPath)
-    local ok, exitType, exitCode = os.execute(powershellCommand(script))
-    if not commandSucceeded(ok, exitType, exitCode) then
-        print("[本地测试环境]切换或启动失败: " .. tostring(exitCode or ok))
+    last_session = nil
+    if not require('Lua.compile.PackageValidation').check(mapPath) then return false end
+    local script = '$m=& ' .. powershellString(path.libRoot .. '/script/LocalTestProfile.ps1')
+        .. ' -ProjectPath ' .. powershellString(projectRoot or path.project)
+        .. ' -GamePath ' .. powershellString(path.gamePath)
+        .. ' -WEPath ' .. powershellString(path.we)
+        .. ' -MapPath ' .. powershellString(mapPath)
+        .. " -PassThru; if(!$m){exit 1}; [Console]::WriteLine((@('WAR3_MANUAL_V1',$m.sessionId,$m.slot,"
+        .. '$m.pid,$m.creationUtcTicks,$m.sessionPath,$m.gamePath,$m.logDir) -join [char]9))'
+    local pipe = io.popen(manual_command(script), 'r')
+    if not pipe then return false end
+    local count = 0
+    for line in pipe:lines() do
+        local session = parse_session(line:gsub('\r$', ''))
+        if session then
+            last_session = session
+            count = count + 1
+        else
+            print(line)
+        end
+    end
+    local ok, kind, code = pipe:close()
+    if not commandSucceeded(ok, kind, code) or count ~= 1 then
+        last_session = nil
+        print('[本地测试环境] 未确认唯一启动会话，请检查启动信息')
         return false
     end
-	print("[" .. path.buildVersion .. "]启动war3成功,运行地图:" .. (displayName or mapPath))
-	return true
+    print('[' .. path.buildVersion .. '] ' .. last_session.slot .. ' 启动成功 ' .. (displayName or mapPath))
+    return true, last_session
 end
 
----@param suffix string
-launcher.StartWar3 = function(suffix)
-	suffix = suffix or ''
-	local mapPath = path.project .. "/output/" .. path.mapName .. suffix .. ".w3x"
-	return launcher.StartWar3File(mapPath, path.mapName .. suffix .. ".w3x")
+---@param suffix string?
+---@return boolean, ManualWar3Session?
+function launcher.StartWar3(suffix)
+    local name = path.mapName .. (suffix or '') .. '.w3x'
+    return launcher.StartWar3File(path.project .. '/output/' .. name, name)
 end
 
+---@param suffix string?
+---@return boolean
 function launcher.StartWar3AndWaitLog(suffix)
-	local before = launcher.SnapshotLogs()
-	local startedAt = os.time()
-	local started = launcher.StartWar3(suffix)
-	if started then launcher.WaitAndOpenNewLog(before, 60, startedAt) end
-	return started
+    local started, session = launcher.StartWar3(suffix)
+    if started then launcher.WaitAndOpenNewLog(session) end
+    return started
 end
 
-function launcher.StartWar3FileAndWaitLog(mapPath, displayName)
-	local before = launcher.SnapshotLogs()
-	local startedAt = os.time()
-	local started = launcher.StartWar3File(mapPath, displayName)
-	if started then
-		launcher.WaitAndOpenNewLog(before, 60, startedAt)
-	end
-	return started
+---@param map_path string
+---@param display_name string?
+---@param project_root string?
+---@return boolean
+function launcher.StartWar3FileAndWaitLog(map_path, display_name, project_root)
+    local started, session = launcher.StartWar3File(map_path, display_name, project_root)
+    if started then launcher.WaitAndOpenNewLog(session) end
+    return started
 end
 
 return launcher

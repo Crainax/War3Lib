@@ -1,4 +1,11 @@
-param([string]$ProjectPath, [string]$GamePath, [string]$WEPath, [string]$MapPath)
+param([string]$ProjectPath, [string]$GamePath, [string]$WEPath, [string]$MapPath,
+      [string]$LogRelativeDir,[string]$SessionResultPath,[switch]$PassThru)
+
+if ($MyInvocation.InvocationName -ne '.' -and $PSVersionTable.PSVersion.Major -lt 7) {
+    & pwsh.exe -NoProfile -File $PSCommandPath @PSBoundParameters
+    exit $LASTEXITCODE
+}
+. 'D:\War3LanTest\manual\Identity.ps1'
 
 # Dot-source for isolated filesystem tests. Production entry always switches AND launches.
 Set-StrictMode -Version Latest
@@ -44,38 +51,16 @@ function Write-ProfileText([string]$File, [string]$Text) {
     Write-ProfileBytes $File ([Text.Encoding]::UTF8.GetBytes($Text))
 }
 function Get-RunningProfileGame {
-    Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'war3.exe' -or $_.Name -like 'Warcraft*' }
+    Get-CimInstance Win32_Process -Filter "Name='war3.exe' OR Name LIKE 'Warcraft%'" -ErrorAction Stop
 }
 function Test-IsolatedProfileGame($Process,[string]$PoolRoot='D:\War3LanTest\pool') {
-    # Only the two fixed private game executables can bypass human profile protection.
-    foreach($name in 'A','B') {
-        $root=Join-Path $PoolRoot $name
-        $expected=Join-Path $root 'Game\war3.exe'
-        if($Process.ExecutablePath) {
-            if([IO.Path]::GetFullPath($Process.ExecutablePath) -ieq $expected){return $true}
-            continue
-        }
-        # Elevated KKWE children can hide their image path. Require the exact
-        # live PID/time, parent launcher and native slot evidence in that case.
-        foreach($file in Get-ChildItem (Join-Path $root 'sessions') -Filter session.json -Recurse -ErrorAction SilentlyContinue) {
-            try {
-                $m=Get-Content $file.FullName -Raw|ConvertFrom-Json
-                foreach($client in $m.clientProcesses) {
-                    $ticks=$Process.CreationDate.ToUniversalTime().Ticks.ToString()
-                    if($client.pid -ne $Process.ProcessId -or $client.creationUtcTicks -ne $ticks){continue}
-                    $slot=@($m.launchers | Where-Object { $_.name -ceq $client.expectedName -and $_.pid -eq $Process.ParentProcessId })
-                    if($slot.Count -ne 1 -or $slot[0].name -cnotmatch '^LanP[1-6]$'){continue}
-                    $proof=Join-Path $file.DirectoryName ("context-"+$slot[0].name+'.log')
-                    $pattern='^'+$Process.ProcessId+' [0-9]+ POOL_IDENTITY_V1 '+$ticks+' '+[regex]::Escape($expected)+'$'
-                    if(Select-String -LiteralPath $proof -Encoding utf8 -Pattern $pattern -Quiet -ErrorAction SilentlyContinue){return $true}
-                }
-            } catch { continue }
-        }
-    }
-    return $false
+    return (Get-ManualProcessClass $Process -PoolRoot $PoolRoot) -in 'PoolA','PoolB'
 }
-function Assert-GameStopped {
-    if (@(Get-RunningProfileGame | Where-Object { !(Test-IsolatedProfileGame $_) }).Count) {
+function Assert-GameStopped([switch]$Managed) {
+    foreach($p in Get-RunningProfileGame){
+        $class=Get-ManualProcessClass $p
+        if($class -in 'PoolA','PoolB'){continue}
+        if($Managed -and $class -eq 'ManualSecondary'){continue}
         throw 'Human or unknown Warcraft environment is busy; existing games preserved.'
     }
 }
@@ -155,12 +140,13 @@ function Restore-ProfileTransaction([string]$Journal) {
     }
     Remove-Item -LiteralPath $Journal
 }
-function Switch-LocalTestProfile([string]$Project, [string]$Game, [string]$WE) {
-    Assert-GameStopped
+function Switch-LocalTestProfile([string]$Project, [string]$Game, [string]$WE, [string]$SessionCloud) {
+    Assert-GameStopped -Managed:([bool]$SessionCloud)
     Assert-NoPendingProfileLaunch $Game
     $id = Get-ProfileId $Project
     $stateFile = Join-Path $Game 'local_test_profile.json'
     $journal = Join-Path $Game 'local_test_profile.transaction.json'
+    if ($SessionCloud -and (Test-Path -LiteralPath $journal)) { throw "Unresolved profile transaction: $journal" }
     Restore-ProfileTransaction $journal
     if (!(Test-Path -LiteralPath $stateFile)) {
         throw "Missing initial INI ownership: $stateFile. Assign existing INIs before the first launch."
@@ -170,7 +156,7 @@ function Switch-LocalTestProfile([string]$Project, [string]$Game, [string]$WE) {
     $state = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($snapshots[$stateFile].data)) | ConvertFrom-Json
     if ($state.version -ne 1) { throw 'Unsupported local profile state' }
     $cfgFile = Join-Path $WE 'bin/EverConfig.cfg'
-    $cloud = Initialize-CloudEntry $Project
+    $cloud = if($SessionCloud){$SessionCloud}else{Initialize-CloudEntry $Project}
     $snapshots[$cfgFile] = Read-ProfileSnapshot $cfgFile
     $cfg = Set-CloudConfig ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($snapshots[$cfgFile].data))) $cloud
     $writes = @{}
@@ -211,7 +197,7 @@ function Switch-LocalTestProfile([string]$Project, [string]$Game, [string]$WE) {
     $writes[$stateFile] = [Text.Encoding]::UTF8.GetBytes(($state | ConvertTo-Json -Depth 6))
     # Recheck ALL reads, including target profiles that are only read, before committing.
     foreach ($snapshot in $snapshots.Values) { Assert-ProfileSnapshot $snapshot }
-    Assert-GameStopped
+    Assert-GameStopped -Managed:([bool]$SessionCloud)
     $records = @(foreach ($file in $writes.Keys) {
         $snapshot = $snapshots[$file]
         @{path=$file; existed=$snapshot.existed; data=$snapshot.data; writeTicks=$snapshot.writeTicks; afterHash=(Get-ProfileBytesHash $writes[$file])}
@@ -239,23 +225,16 @@ function Switch-LocalTestProfile([string]$Project, [string]$Game, [string]$WE) {
 }
 
 if ($MyInvocation.InvocationName -ne '.') {
-    $lock = $null
     try {
-        if (!(Test-Path -LiteralPath $MapPath -PathType Leaf)) { throw "Map missing: $MapPath" }
-        $exe = Join-Path $WEPath 'bin/YDWEConfig.exe'
-        if (!(Test-Path -LiteralPath $exe)) { throw "Launcher missing: $exe" }
-        $lock = [IO.File]::Open((Join-Path $GamePath 'local_test_profile.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
-        Switch-LocalTestProfile $ProjectPath $GamePath $WEPath
-        $pending = Join-Path $GamePath 'local_test_profile.launching.json'
-        Write-ProfileText $pending (@{project=$ProjectPath; startedUtc=[DateTime]::UtcNow.ToString('o')} | ConvertTo-Json)
-        $startedUtc=[DateTime]::UtcNow
-        $process = Start-Process -FilePath $exe -ArgumentList @('-launchwar3', '-loadfile', ('"' + $MapPath + '"')) -PassThru -WindowStyle Hidden
-        # YDWEConfig can exit BEFORE its child game appears. Hold the lock through that gap.
-        Wait-ProfileGameLaunch $pending $process.Id $startedUtc
+        . 'D:\War3LanTest\manual\Session.ps1'
+        $result=Invoke-ManualSession -ProjectDir $ProjectPath -PrimaryDir $GamePath -SourceWE $WEPath -SourceMap $MapPath `
+            -LogRelativeDir $LogRelativeDir -SessionResultPath $SessionResultPath -PreparePrimary {
+                param($project,$primary,$runtime,$cloud)
+                Switch-LocalTestProfile $project $primary $runtime $cloud
+            }
+        if($PassThru){return $result}
     } catch {
         Write-Error $_ -ErrorAction Continue
         exit 1
-    } finally {
-        if ($null -ne $lock) { $lock.Dispose() }
     }
 }
