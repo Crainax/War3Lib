@@ -37,6 +37,7 @@ path.init(root, projectPath, we, gamePath) -- 初始化路径
 path.initRelease() -- 只打包正式地图
 
 if session then
+    session:depends(path.libRoot)
     path.agentValidation = true
     path.jassCompiler, path.jassCompilerSelect = 'vjassc', 'vjassc'
     path.vjasscStrict, path.allowVjasscNonAlpha = true, true

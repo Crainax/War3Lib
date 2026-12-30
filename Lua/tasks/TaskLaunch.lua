@@ -133,6 +133,7 @@ local function removeFile(filePath)
 end
 
 local function syncWar3LibDepends()
+    if session then return session:depends(path.libRoot) end
 	local srcRoot = normalizePath(path.libRoot .. "/script/depends")
 	local dstRoot = normalizePath(path.project .. "/script/depends")
 	if srcRoot == dstRoot then
@@ -500,6 +501,9 @@ local function compileSelected()
 end
 
 local function startSelectedMap(slot, label)
+    if session and (session.version == 'VERSION_ALPHA' or session.version == 'VERSION_UNITTEST') then
+        session:depends(path.libRoot, true)
+    end
     if options.noLaunch then print('[仅构建，不启动游戏] '..slot); return true end
     -- LocalTestProfile and LanTest need the actual project's CloudScripts / INI.
     local launchRoot = session and sourceProject or path.project
@@ -513,6 +517,7 @@ end
 local function runCompile(selection)
 	initBuildVersion(selection.version)
 	applyCompilerOptions(selection.compiler)
+    if session then session:depends(path.libRoot) end
 	print(string.format("[矩阵启动]仅编译: %s / %s", versionLabels[selection.version], selection.compiler))
 	return compileSelected()
 end
@@ -600,6 +605,9 @@ local function runLegacyStart(selection)
     if session then
         local slot = slkSlot(selection.version)
         session:run('verify', slot)
+        if session.version == 'VERSION_ALPHA' or session.version == 'VERSION_UNITTEST' then
+            session:depends(path.libRoot)
+        end
         return startSelectedMap(slot, slotDisplay(selection.version, '_slk'))
     end
     if not session and activePlatform == '11' and not buildPlatform.matches(slkSlot(selection.version), selection.version) then

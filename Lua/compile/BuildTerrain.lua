@@ -56,6 +56,15 @@ function Session:slot(map)
     return self.root..'/Output/launcher/slk/'..self.version..'/'..self.mode..'/'..map..'_slk.w3x'
 end
 
+-- 本地 path.lua 绑定的是地形工作目录。已有图启动时 path.project 仍是源项目。
+function Session:depends(libRoot, verifyOnly)
+    local cmd = 'python -B -X utf8 '..quote(libRoot..'/script/TerrainDepends.py')
+        ..' '..quote(self.stage)..(verifyOnly and ' --check' or '')
+    local ok = os.execute(cmd)
+    assert(ok == true or ok == 0, '地形运行依赖校验失败，已停止: '..self.stage..'/script/depends')
+    return true
+end
+
 function Session:close()
     if self.lock then self.lock:close(); self.lock = nil end
 end

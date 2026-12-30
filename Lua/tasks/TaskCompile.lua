@@ -109,6 +109,7 @@ if session then
     os.remove(projectPath..'/Output/output.j')
 end
 path.init(root, projectPath, we, gamePath)
+if session then session:depends(path.libRoot) end
 path.agentValidation = agentValidation
 if agentValidation then
     -- Keep validation outputs and optional caches inside this checkout.
